@@ -1,0 +1,26 @@
+# Local SDK and build output
+/local/
+/build/
+/idf/build/
+/idf/managed_components/
+/idf/sdkconfig.old
+__pycache__/
+*.pyc
+*.elf
+*.map
+*.bin
+*.zip
+*.log
+*.csv.local
+# Credentials, device state and backups
+.env
+.env.*
+!.env.example
+**/private_profile.h
+*.pem
+*.key
+*.p12
+*.pfx
+**/sdcard/
+**/TF4-preferences/
+**/backups/
