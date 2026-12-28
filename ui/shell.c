@@ -194,7 +194,8 @@ static void idle_tick(lv_timer_t *timer){
 }
 void shell_dim(bool sleep){
     if(!shade)return;
-    lv_obj_set_style_bg_opa(shade,sleep || brightness_driver?0:(100-opt.brightness)*13/10,0);
+    // With panel brightness control the full-screen shade stays transparent.
+    perf_num(shade,LV_STYLE_BG_OPA,sleep || brightness_driver?0:(100-opt.brightness)*13/10);
     if(!sleep)apply_light();
     if(sleep){banner_clear();power_plan();}
     else system_input();
@@ -214,7 +215,7 @@ bool system_restore(uint32_t word){
     return true;
 }
 static void mark(void){
-    if(!watch_asleep()&&watch_current()==HOME&&indicator){
+    if(!watch_asleep() && indicator){
         if(system_unread()&&!opt.dnd&&!notice_locked())lv_obj_remove_flag(indicator,LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(indicator,LV_OBJ_FLAG_HIDDEN);
     }
@@ -226,7 +227,7 @@ void shell_home(bool summary){
 void shell_notices_changed(bool invalidate){
     arrival_changed(invalidate);
     if(!watch_asleep() && watch_current()==HOME && (!alert_active() || notice_locked() || invalidate)){
-        if(indicator)mark();else face_notices_changed();
+        if(indicator)mark();else face_notices_changed(true);
     }
 }
 #ifdef WATCH206_MUSIC
@@ -246,23 +247,70 @@ void shell_init(void){
     shell_dim(false);
     if(data.demo)notices_connect(opt.bt);
 }
-// All symbols use LVGL strokes, independent of installed system fonts.
+// All symbols originate as LVGL strokes, independent of installed fonts.
 static void stroke(lv_layer_t *l,int x,int y,int u,int v,int w,unsigned color){
     lv_draw_line_dsc_t d;lv_draw_line_dsc_init(&d);
     d.p1.x=x;d.p1.y=y;d.p2.x=u;d.p2.y=v;d.width=w;d.color=C(color);
-    d.round_start=d.round_end=1;lv_draw_line(l,&d);
+    d.opa=l->opa;d.round_start=d.round_end=1;lv_draw_line(l,&d);
 }
 static void icon_arc(lv_layer_t *l,int x,int y,int radius,int start,int end,int width,unsigned color){
     lv_draw_arc_dsc_t d;lv_draw_arc_dsc_init(&d);
     d.center.x=x;d.center.y=y;d.radius=radius;d.width=width;
-    d.start_angle=start;d.end_angle=end;d.color=C(color);d.rounded=1;
+    d.start_angle=start;d.end_angle=end;d.color=C(color);d.opa=l->opa;d.rounded=1;
     lv_draw_arc(l,&d);
 }
 static void symbol(lv_event_t *e){
     lv_area_t a;lv_obj_t *o=lv_event_get_target_obj(e);lv_obj_get_coords(o,&a);
-    unsigned col=lv_color_to_u32(lv_obj_get_style_text_color(o,0))&0xffffff;
+    lv_layer_t *layer=lv_event_get_layer(e);
+    lv_color32_t wash=layer->recolor;
+    lv_color_t ink=lv_obj_get_style_text_color(o,0);
+    if(wash.alpha)ink=lv_color_mix(lv_color_make(wash.red,wash.green,wash.blue),ink,wash.alpha);
     int id=(int)(intptr_t)lv_event_get_user_data(e),x=a.x1+17,y=a.y1+17;
-    lv_layer_t *l=lv_event_get_layer(e);
+    draw_glyph(layer,x,y,id,lv_color_to_u32(ink)&0xffffff);
+}
+#if defined(WATCH206_SMOOTH) && LV_DRAW_SW_SUPPORT_A8
+#include "launch_mask.inc"
+static void tint_glyph(lv_layer_t *l,int x,int y,int dx,int dy,unsigned col,const lv_image_dsc_t *src,int scale){
+    if(scale!=LV_SCALE_NONE && lift_mask(src,dx,dy,scale)){
+        dx=dy=-LIFT_SIZE/2;
+        src=&lift.image;
+    }
+    lv_area_t r={x+dx,y+dy,x+dx+src->header.w-1,y+dy+src->header.h-1};
+    const lv_area_t *clip=&l->_clip_area;
+    if(r.x2<clip->x1 || r.y2<clip->y1 || r.x1>clip->x2 || r.y1>clip->y2)return;
+    lv_draw_image_dsc_t draw;lv_draw_image_dsc_init(&draw);
+    draw.opa=l->opa;draw.src=src;draw.recolor=C(col);lv_draw_image(l,&draw,&r);
+}
+#else
+void release_launch_glyph(void){}
+#endif
+void draw_glyph(lv_layer_t *l,int x,int y,int id,unsigned col){
+    draw_launch_glyph(l,x,y,id,col,LV_SCALE_NONE);
+}
+void draw_launch_glyph(lv_layer_t *l,int x,int y,int id,unsigned col,int scale){
+#if defined(WATCH206_SMOOTH) && LV_DRAW_SW_SUPPORT_A8
+    // The same icon can appear in many different DMA strips per gesture.
+    // Tint its precomputed coverage in one draw task. Dynamic symbols (e.g.
+    // speaker volume) and builds without A8 keep the vector path below.
+    if(id==NOTICE_CALENDAR+100)id=MONTH_VIEW;
+#define GLYPH(dx,dy,width,height,pitch) do{ \
+    static const lv_image_dsc_t image={ \
+        .header={.magic=LV_IMAGE_HEADER_MAGIC,.cf=LV_COLOR_FORMAT_A8, \
+                 .w=(width),.h=(height),.stride=(pitch)}, \
+        .data_size=sizeof alpha,.data=alpha}; \
+    tint_glyph(l,x,y,dx,dy,col,&image,scale); \
+    return; \
+}while(0)
+    switch(id){
+#include "glyph_masks.inc"
+    }
+#undef GLYPH
+#else
+    (void)scale;
+#endif
+    glyph_strokes(l,x,y,id,col);
+}
+void glyph_strokes(lv_layer_t *l,int x,int y,int id,unsigned col){
     #define L(x1,y1,x2,y2) stroke(l,x+(x1),y+(y1),x+(x2),y+(y2),3,col)
     #define R(r,b,t,w) icon_arc(l,x,y,r,b,t,w,col)
     switch(id){
@@ -308,6 +356,8 @@ static void symbol(lv_event_t *e){
         }break;
     case INBOX:R(11,180,360,3);L(-10,0,-12,7);L(10,0,12,7);L(-12,7,12,7);L(-2,12,2,12);break;
     case ACTIVITY:L(-10,3,-10,10);L(-3,-5,-3,10);L(4,-11,4,10);L(11,-3,11,10);break;
+    case ENERGY:L(-14,-8,10,-8);L(10,-8,10,8);L(10,8,-14,8);L(-14,8,-14,-8);
+        L(14,-3,14,3);L(-9,-3,-9,3);L(-4,-3,-4,3);L(1,-3,1,3);break;
     case POMODORO:R(13,0,360,3);L(-5,-14,0,-10);L(0,-10,6,-15);L(-6,-4,-8,1);break;
     case STOPWATCH:R(12,0,360,3);L(0,-6,0,0);L(-4,-15,4,-15);L(10,-9,13,-12);break;
     case ALARMS:R(12,0,360,3);L(-14,-9,-8,-14);L(8,-14,14,-9);L(0,-6,0,0);L(0,0,5,3);L(-7,10,-10,14);L(7,10,10,14);break;
@@ -330,7 +380,7 @@ lv_obj_t *ui_surface(lv_obj_t *parent,int x,int y,int w,int h,int radius,
                      unsigned background,int action,bool bright){
     lv_obj_t *o=box(parent,x,y,w,h,radius,background);
     tap(o,action);
-    lv_obj_set_style_bg_color(o,C(bright?UI_PRESSED_BRIGHT:UI_PRESSED),LV_STATE_PRESSED);
+    if(bright)lv_obj_set_style_bg_color(o,lv_color_mix(C(WHITE),C(background),72),LV_STATE_PRESSED);
     return o;
 }
 lv_obj_t *ui_line(lv_obj_t *parent,int x,int y,int width,const lv_font_t *font,
@@ -345,12 +395,43 @@ lv_obj_t *ui_line(lv_obj_t *parent,int x,int y,int width,const lv_font_t *font,
 void ui_header(const char *text){
     ui_line(root,72,49,266,UI_BODY,WHITE,text,LV_TEXT_ALIGN_CENTER);
 }
-void animate_ui(void *obj,lv_anim_exec_xcb_t cb,int start,int end,int ms){
-    lv_anim_delete(obj,cb);
+static int32_t motion_path(const lv_anim_t *a){
+    return motion_sample(a->start_value,a->end_value,a->act_time,a->duration,
+                         (int)(intptr_t)lv_anim_get_user_data(a));
+}
+int motion_duration(int ms){
+    return LV_MAX(1,system_saver()?ms*3/4:ms);
+}
+void animate_from(void *obj,lv_anim_exec_xcb_t cb,int start,int end,int ms,
+                  int tangent,lv_anim_completed_cb_t done){
     lv_anim_t a;lv_anim_init(&a);
     lv_anim_set_var(&a,obj);lv_anim_set_exec_cb(&a,cb);
-    lv_anim_set_values(&a,start,end);lv_anim_set_duration(&a,ms);
-    lv_anim_set_path_cb(&a,lv_anim_path_ease_out);lv_anim_start(&a);
+    lv_anim_set_values(&a,start,end);lv_anim_set_duration(&a,motion_duration(ms));
+    lv_anim_set_user_data(&a,(void*)(intptr_t)tangent);
+    lv_anim_set_path_cb(&a,motion_path);lv_anim_set_completed_cb(&a,done);
+    // LVGL replaces an existing animation for the same object and callback.
+    if(!lv_anim_start(&a)){cb(obj,end);if(done)done(&a);}
+}
+void animate_ui(void *obj,lv_anim_exec_xcb_t cb,int start,int end,int ms){
+    if(start==end){lv_anim_delete(obj,cb);cb(obj,end);return;}
+    animate_from(obj,cb,start,end,ms,(end-start)*5/4,NULL);
 }
 #include "deck.inc"
 #include "inbox.inc"
+
+// A prepared neighbour uses its own status bar. Reattach the existing
+// face's bar on a direct slide back, including any radio updates in between.
+static status_bar parked_status;
+void shell_park_home(void){parked_status=live_status;}
+void shell_sync_home_notices(void){
+    if(indicator)mark();else face_notices_changed(false);
+}
+void shell_sync_home_status(unsigned mask){refresh_status(&parked_status,mask);}
+void shell_resume_home(void){
+    live_status=parked_status;
+    status_update(POWER);
+    seen=notice_arrival();
+#ifdef WATCH206_MQTT
+    mq_home_hint();
+#endif
+}

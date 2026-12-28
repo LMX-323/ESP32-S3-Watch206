@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "face_canvas.h"
 
 // Stable ids are stored in the preferences. Do not reorder after deployment.
 enum { PULSE, ORBIT, QUIET, DUSK, MONO, TERMINAL, FACE_COUNT };
@@ -40,8 +41,8 @@ static uint8_t draft[3],draft_style;
 static bool weather_slot(unsigned face_id,int index,unsigned widget_id){
     return face_id==MONO && index==1 && widget_id==FOCUS;
 }
-static const char *draft_name(int i){
-    return weather_slot(candidate,i,draft[i])?"本地 °C":widgets[draft[i]].name;
+static const char *slot_name(unsigned f,int i,unsigned id){
+    return weather_slot(f,i,id)?"本地 °C":widgets[id].name;
 }
 static bool simplified,aod;
 static unsigned color_for(unsigned f,unsigned style){
@@ -180,9 +181,9 @@ static void mono_metric(lv_obj_t *value,const char *text,int width){
     lv_font_glyph_dsc_t d;
     lv_font_get_glyph_dsc(font,&d,!strcmp(text,"--")?'-':'0',0);
     int baseline=font->line_height-font->base_line;
-    lv_obj_set_style_text_font(value,font,0);
+    if(lv_obj_get_style_text_font(value,0)!=font)lv_obj_set_style_text_font(value,font,0);
     lv_obj_set_y(value,34-baseline+d.ofs_y+d.box_h/2);
-    lv_label_set_text(value,text);
+    perf_label(value,text);
 }
 static void component(int index,int x,int y,int w,int h){
     unsigned id=watch_slot(index);
@@ -223,27 +224,49 @@ static void component(int index,int x,int y,int w,int h){
         values[index]=label(b,0,small?33:narrow?46:39,w,font,WHITE,"");
         if(!small && id!=AGENT){
             bar_width[index]=w-44;
-            box(b,22,h-19,w-44,5,3,0x374044);
-            bars[index]=box(b,22,h-19,1,5,3,v->color);
+            bars[index]=progress_track(b,22,h-19,w-44,5,0x374044,v->color);
         }
     }
 }
 static void line(lv_layer_t *l,int x,int y,int u,int v,int width,unsigned color){
+    // Use LVGL's line hit bounds for the entire draw, so a faint diagonal
+    // end pixel cannot blink as a DMA strip ends just outside the stroke.
+    lv_area_t prior=l->_clip_area;
+    int pad=width/2;
+    lv_area_t clip={LV_MAX(prior.x1,LV_MIN(x,u)-pad),LV_MAX(prior.y1,LV_MIN(y,v)-pad),
+                    LV_MIN(prior.x2,LV_MAX(x,u)+pad),LV_MIN(prior.y2,LV_MAX(y,v)+pad)};
+    if(clip.x1>clip.x2 || clip.y1>clip.y2)return;
+    l->_clip_area=clip;
     lv_draw_line_dsc_t d;lv_draw_line_dsc_init(&d);
     d.p1.x=x;d.p1.y=y;d.p2.x=u;d.p2.y=v;
     d.width=width;d.color=C(color);d.round_start=1;d.round_end=1;
     lv_draw_line(l,&d);
+    l->_clip_area=prior;
+}
+static void vector_line(lv_layer_t *l,int cx,int cy,lv_point_t v,int from,int to,int width,unsigned color){
+    line(l,cx+v.x*from/32768,cy+v.y*from/32768,cx+v.x*to/32768,cy+v.y*to/32768,width,color);
 }
 static void radial(lv_layer_t *l,int cx,int cy,int angle,int from,int to,int width,unsigned color){
-    int dx=lv_trigo_sin(angle),dy=-lv_trigo_sin(angle+90);
-    line(l,cx+dx*from/32768,cy+dy*from/32768,cx+dx*to/32768,cy+dy*to/32768,width,color);
+    vector_line(l,cx,cy,(lv_point_t){lv_trigo_sin(angle),-lv_trigo_sin(angle+90)},from,to,width,color);
 }
-static void dial_draw(lv_event_t *e){
-    lv_layer_t *l=lv_event_get_layer(e);
-    lv_area_t a;lv_obj_get_coords(lv_event_get_target_obj(e),&a);
-    int r=lv_area_get_width(&a)/2-6;
+// Tenths of a degree. Compute directions once per step, never once per
+// DMA strip. One shared phase carries all three hands through 12 o'clock.
+enum { HOUR_HAND, MINUTE_HAND, SECOND_HAND, HAND_COUNT, TICK_ANGLE=60, TURN_ANGLE=3600 };
+static struct {
+    int angle,start,travel;
+    lv_point_t direction;
+} hands[HAND_COUNT];
+static lv_point_t direction_at(int angle){
+    int a=angle/10,t=angle%10;
+    lv_point_t v={lv_trigo_sin(a),-lv_trigo_sin(a+90)};
+    if(t){
+        v.x+=(lv_trigo_sin(a+1)-v.x)*t/10;
+        v.y+=(-lv_trigo_sin(a+91)-v.y)*t/10;
+    }
+    return v;
+}
+static void dial_marks(lv_layer_t *l,int x,int y,int r){
     bool mini=r<120;
-    int x=a.x1+r+6,y=a.y1+r+6;
     if(!mini){
         for(int i=0;i<60;i++)
             if(i%15!=0)radial(l,x,y,i*6,147,149,i%5?1:3,i%5?0x334455:0xba9968);
@@ -252,25 +275,63 @@ static void dial_draw(lv_event_t *e){
         bool major=i%5==0;
         int len=major?r/11:r/28;
         radial(l,x,y,i*6,r-len,r,major?(mini?3:6):(mini?1:2),
-            i==0?(mini?color_for(candidate,draft_style):face_color()):major?0xffdda0:0x627080);
+            i==0?color_for(ORBIT,prefs.style[ORBIT]):major?0xffdda0:0x627080);
     }
-    int hour=mini?10:data.hour,minute=mini?9:data.minute;
-    int hr=(hour%12)*30+minute/2;
-    radial(l,x,y,hr,-r/10,r*48/100,mini?6:13,0xffce81);
-    radial(l,x,y,minute*6,-r/10,r*74/100,mini?4:8,WHITE);
+}
+static void paint_dial(lv_layer_t *l,lv_area_t a,bool cached){
+    int r=lv_area_get_width(&a)/2-6;
+    bool mini=r<120;
+    int x=a.x1+r+6,y=a.y1+r+6;
+    if(!cached)dial_marks(l,x,y,r);
+    lv_point_t hour=mini?direction_at(3045):hands[HOUR_HAND].direction;
+    lv_point_t minute=mini?direction_at(540):hands[MINUTE_HAND].direction;
+    vector_line(l,x,y,hour,-r/10,r*48/100,mini?6:13,0xffce81);
+    vector_line(l,x,y,minute,-r/10,r*74/100,mini?4:8,WHITE);
     if(!mini){
-        radial(l,x,y,hr,23,76,5,0x574127);
-        radial(l,x,y,minute*6,25,123,3,0x3d5065);
+        vector_line(l,x,y,hour,23,76,5,0x574127);
+        vector_line(l,x,y,minute,25,123,3,0x3d5065);
     }
-    if(!system_saver() && ((mini?draft_style:prefs.style[ORBIT])&4))radial(l,x,y,(mini?37:data.second)*6,-r/6,r*85/100,mini?1:3,CORAL);
+    if(!system_saver() && (prefs.style[ORBIT]&4))
+        vector_line(l,x,y,mini?direction_at(37*TICK_ANGLE):hands[SECOND_HAND].direction,
+                    -r/6,r*85/100,mini?1:3,CORAL);
     line(l,x,y,x+1,y,mini?7:16,CORAL);
     line(l,x,y,x+1,y,mini?3:6,DARK);
 }
+static void dial_draw(lv_event_t *e){
+    lv_area_t a;lv_obj_get_coords(lv_event_get_target_obj(e),&a);
+    paint_dial(lv_event_get_layer(e),a,lv_event_get_user_data(e)!=NULL);
+}
+#if LV_USE_CANVAS
+static void render_dial_preview(lv_event_t *e){
+    lv_obj_t *canvas=lv_event_get_target_obj(e);
+    lv_canvas_fill_bg(canvas,C(0x10141a),LV_OPA_COVER);
+    lv_layer_t layer;lv_canvas_init_layer(canvas,&layer);
+    lv_area_t face={0,0,179,179};
+    lv_draw_rect_dsc_t circle;lv_draw_rect_dsc_init(&circle);
+    circle.radius=90;circle.bg_color=C(0x0e1724);
+    lv_draw_rect(&layer,&circle,&face);
+    paint_dial(&layer,face,false);
+    lv_canvas_finish_layer(canvas,&layer);
+}
+#endif
+static void dial_preview(lv_obj_t *parent){
+#if LV_USE_CANVAS
+    if(face_canvas(parent,12,7,180,180,render_dial_preview))return;
+#endif
+    lv_obj_t *d=box(parent,12,7,180,180,90,0x0e1724);
+    lv_obj_add_event_cb(d,dial_draw,LV_EVENT_DRAW_MAIN,NULL);
+}
 static void seconds_draw(lv_event_t *e){
     lv_area_t a;lv_obj_get_coords(lv_event_get_target_obj(e),&a);
-    for(int i=0;i<60;i++){
+    lv_layer_t *layer=lv_event_get_layer(e);
+    int first=LV_MAX(0,(layer->_clip_area.x1-a.x1-5)/6);
+    int last=LV_MIN(59,(layer->_clip_area.x2-a.x1+1)/6);
+    // During the return swipe the neighbour still owns the subscription.
+    int now=(prefs.style[prefs.selected]&4) && !system_saver()?data.second:data.minute;
+    unsigned ink=face_color();
+    for(int i=first;i<=last;i++){
         int x=a.x1+6*i+2,dy=i%5==0?6:3;
-        line(lv_event_get_layer(e),x,a.y1+8-dy,x,a.y1+8+dy,3,i<=(watch_needs_seconds()?data.second:data.minute)?face_color():0x293039);
+        line(layer,x,a.y1+8-dy,x,a.y1+8+dy,3,i<=now?ink:0x293039);
     }
 }
 static void pulse(void){
@@ -279,19 +340,56 @@ static void pulse(void){
     seconds=box(root,26,193,360,18,0,0);
     lv_obj_add_event_cb(seconds,seconds_draw,LV_EVENT_DRAW_MAIN,NULL);
 }
+static const struct {int x,y,w,h,r;unsigned color;} orbit_parts[]={
+    {0,0,372,372,186,0x0b101a},{45,45,282,282,141,0x202b38},
+    {46,46,280,280,140,0x101b28},{81,81,210,210,105,0x253140},
+    {82,82,208,208,104,0x0a141f},{291,168,48,36,10,0x222f42}
+};
+#if LV_USE_CANVAS
+static void render_dial(lv_event_t *e){
+    // Rasterize 116 marks just once, independently of DMA strip placement.
+    lv_obj_t *canvas=lv_event_get_target_obj(e);
+    lv_canvas_fill_bg(canvas,C(0),LV_OPA_COVER);
+    lv_layer_t layer;lv_canvas_init_layer(canvas,&layer);
+    for(unsigned i=0;i<sizeof orbit_parts/sizeof orbit_parts[0];i++){
+        int x=orbit_parts[i].x,y=orbit_parts[i].y;
+        lv_area_t a={x,y,x+orbit_parts[i].w-1,y+orbit_parts[i].h-1};
+        lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);
+        d.radius=orbit_parts[i].r;d.bg_color=C(orbit_parts[i].color);
+        lv_draw_rect(&layer,&d,&a);
+    }
+    dial_marks(&layer,186,186,180);
+    lv_canvas_finish_layer(canvas,&layer);
+}
+#endif
+static int hand_angle(int i){
+    if(i==HOUR_HAND)return (data.hour%12)*300+data.minute*5;
+    return (i==MINUTE_HAND?data.minute:data.second)*TICK_ANGLE;
+}
 static void orbit(void){
-    dial=box(root,19,10,372,372,186,0x0b101a);
-    box(dial,45,45,282,282,141,0x202b38);
-    box(dial,46,46,280,280,140,0x101b28);
-    box(dial,81,81,210,210,105,0x253140);
-    box(dial,82,82,208,208,104,0x0a141f);
+    for(int i=0;i<HAND_COUNT;i++){
+        hands[i].angle=hand_angle(i);
+        hands[i].direction=direction_at(hands[i].angle);
+    }
+    last_second=data.second;
+    dial=NULL;
+    bool cached=false;
+#if LV_USE_CANVAS
+    dial=face_canvas(root,19,10,372,372,render_dial);
+    cached=dial!=NULL;
+#endif
+    if(!dial){
+        dial=box(root,19,10,372,372,orbit_parts[0].r,orbit_parts[0].color);
+        for(unsigned i=1;i<sizeof orbit_parts/sizeof orbit_parts[0];i++)
+            box(dial,orbit_parts[i].x,orbit_parts[i].y,orbit_parts[i].w,orbit_parts[i].h,
+                orbit_parts[i].r,orbit_parts[i].color);
+    }
     label(dial,93,105,186,&watch_17,0xf4ce90,"O R B I T");
     label(dial,93,242,186,&watch_17,0x9badbf,"S 3   /   2 0 6");
-    lv_obj_add_event_cb(dial,dial_draw,LV_EVENT_DRAW_POST,NULL);
+    lv_obj_add_event_cb(dial,dial_draw,LV_EVENT_DRAW_POST,cached?dial:NULL);
     label(dial,138,30,96,&watch_34,WHITE,"12");
     label(dial,138,298,96,&watch_34,WHITE,"6");
     label(dial,26,165,42,&watch_34,WHITE,"9");
-    box(dial,291,168,48,36,10,0x222f42);
     date=label(dial,285,171,60,&watch_22,face_color(),"");
 }
 static void dusk(void){
@@ -310,15 +408,59 @@ static void quiet(void){
     daymark=box(root,0,383,43,43,22,face_color());
     for(int i=0;i<7;i++)week[i]=label(root,25+i*53,392,43,&watch_17,GRAY,days[(i+1)%7]);
 }
-static void invalidate_hand(int sec){
-    lv_area_t a;
-    lv_obj_get_coords(dial,&a);
+static void hand_damage(lv_obj_t *obj,int hand,lv_point_t from,lv_point_t to){
+    lv_area_t a;lv_obj_get_coords(obj,&a);
     int x=a.x1+186,y=a.y1+186;
-    int dx=lv_trigo_sin(sec*6),dy=-lv_trigo_sin(sec*6+90);
-    int x1=x-dx*30/32768,x2=x+dx*153/32768;
-    int y1=y-dy*30/32768,y2=y+dy*153/32768;
-    lv_area_t bounds={LV_MIN(x1,x2)-5,LV_MIN(y1,y2)-5,LV_MAX(x1,x2)+5,LV_MAX(y1,y2)+5};
-    lv_obj_invalidate_area(dial,&bounds);
+    const int length[]={86,133,153},padding[]={9,6,5};
+    int tail=hand==SECOND_HAND?30:18,pad=padding[hand];
+    int dx=from.x,dy=from.y,nx=to.x,ny=to.y;
+    // Short overlapping rectangles follow a diagonal hand. Near a cardinal
+    // point a single narrow transfer is cheaper than extra DMA setup.
+    int count=LV_MIN(LV_ABS(dx),LV_ABS(dy))<6500?1:4;
+    int ax=x-dx*tail/32768,ay=y-dy*tail/32768;
+    int bx=x-nx*tail/32768,by=y-ny*tail/32768;
+    for(int i=1;i<=count;i++){
+        int r=i*(length[hand]+tail)/count-tail;
+        int cx=x+dx*r/32768,cy=y+dy*r/32768;
+        int ex=x+nx*r/32768,ey=y+ny*r/32768;
+        lv_area_t bounds={LV_MIN(LV_MIN(ax,bx),LV_MIN(cx,ex))-pad,
+                          LV_MIN(LV_MIN(ay,by),LV_MIN(cy,ey))-pad,
+                          LV_MAX(LV_MAX(ax,bx),LV_MAX(cx,ex))+pad,
+                          LV_MAX(LV_MAX(ay,by),LV_MAX(cy,ey))+pad};
+        lv_obj_invalidate_area(obj,&bounds);
+        ax=cx;ay=cy;bx=ex;by=ey;
+    }
+}
+static void orbit_tick(void *obj,int32_t phase){
+    for(int i=0;i<HAND_COUNT;i++){
+        if(!hands[i].travel)continue;
+        int angle=(hands[i].start+(hands[i].travel*phase+30)/60)%TURN_ANGLE;
+        if(angle==hands[i].angle)continue;
+        lv_point_t old=hands[i].direction,next=direction_at(angle);
+        if(hands[i].travel>TICK_ANGLE){
+            // A time correction must not sweep across the entire dial.
+            hand_damage(obj,i,old,old);
+            hand_damage(obj,i,next,next);
+        }else hand_damage(obj,i,old,next);
+        hands[i].angle=angle;
+        hands[i].direction=next;
+    }
+}
+static void orbit_update(void){
+    bool smooth=(prefs.style[ORBIT]&4) && !system_saver() && data.second==(last_second+1)%60 &&
+                power_state()==P_ACTIVE && !gesture_navigating() && !alert_active();
+    for(int i=0;i<HAND_COUNT;i++){
+        hands[i].start=hands[i].angle;
+        hands[i].travel=(hand_angle(i)-hands[i].angle+TURN_ANGLE)%TURN_ANGLE;
+        if(i==SECOND_HAND && (!(prefs.style[ORBIT]&4) || system_saver()))hands[i].travel=0;
+        if(hands[i].travel>TICK_ANGLE)smooth=false;
+    }
+    last_second=data.second;
+    if(smooth)animate_from(dial,orbit_tick,0,60,146,60,NULL);
+    else{
+        lv_anim_delete(dial,orbit_tick);
+        orbit_tick(dial,60);
+    }
 }
 #include "mono.inc"
 #include "terminal.inc"
@@ -334,8 +476,10 @@ void face_create(void){
     simplified=false;
     unsigned events=MINUTE|POWER;
     lv_obj_t *surface=box(root,0,0,W,H,0,0);
+    // The page already supplies black. This full-screen target only
+    // receives gestures, including long presses on otherwise empty areas.
+    lv_obj_set_style_bg_opa(surface,LV_OPA_TRANSP,0);
     tap(surface,f==MONO&&!simplified?MONO_BLANK:PICKER);
-    lv_obj_set_style_bg_color(surface,C(0),LV_STATE_PRESSED);
     if(simplified)reduced(f);
     else{
         if((prefs.style[f]&4) && !system_saver())events|=SECOND;
@@ -364,13 +508,14 @@ void face_update(unsigned changed){
     if(changed&MINUTE){
         if(!simplified && f==ORBIT)snprintf(buf,sizeof buf,"%02d",data.day);
         else snprintf(buf,sizeof buf,"%d月%d日   周%s",data.month,data.day,days[data.weekday%7]);
-        lv_label_set_text(date,buf);
+        perf_label(date,buf);
         if(simplified || (f!=ORBIT && f!=QUIET)){
             snprintf(buf,sizeof buf,"%02d:%02d",data.hour,data.minute);
-            lv_label_set_text(clocktext,buf);
+            if(f==MONO && !simplified)mono_time(buf);
+            else perf_label(clocktext,buf);
         }else if(f==QUIET){
-            snprintf(buf,sizeof buf,"%02d",data.hour);lv_label_set_text(clocktext,buf);
-            snprintf(buf,sizeof buf,"%02d",data.minute);lv_label_set_text(minutes,buf);
+            snprintf(buf,sizeof buf,"%02d",data.hour);perf_label(clocktext,buf);
+            snprintf(buf,sizeof buf,"%02d",data.minute);perf_label(minutes,buf);
             int day=(data.weekday+6)%7;
             lv_obj_set_x(daymark,25+day*53);
             for(int i=0;i<7;i++)
@@ -391,21 +536,17 @@ void face_update(unsigned changed){
         }
         last_second=data.second;
     }
-    if(f==ORBIT && (changed&(MINUTE|SECOND))){
-        if(changed&MINUTE)lv_obj_invalidate(dial);
-        else {invalidate_hand(last_second);invalidate_hand(data.second);}
-        last_second=data.second;
-    }
+    if(f==ORBIT && (changed&(MINUTE|SECOND)))orbit_update();
     for(int i=0;i<faces[f].count;i++){
         unsigned id=watch_slot(i);
         if(weather_slot(f,i,id))continue;
         if(!(widgets[id].event&changed))continue;
         format_value(id,buf,sizeof buf);
         if(f==MONO && id==WALK)mono_metric(values[i],buf,faces[f].slots[i].w-64);
-        else lv_label_set_text(values[i],buf);
+        else perf_label(values[i],buf);
         if(bars[i]){
             unsigned p=percent(id);
-            lv_obj_set_width(bars[i],bar_width[i]*(p>100?100:p)/100);
+            progress_value(bars[i],bar_width[i]*(p>100?100:p)/100);
         }
     }
 }
@@ -427,21 +568,20 @@ void face_begin(void){
 static void picker_header(const char *title){
     ui_header(title);
 }
-static void preview(void){
-    unsigned accent=color_for(candidate,draft_style);
-    lv_obj_t *p=box(root,101,86,208,252,42,0x10141a);
+static lv_obj_t *preview(lv_obj_t *parent,int x,int y,unsigned id){
+    const uint8_t *slots=prefs.slots[id];
+    unsigned accent=color_for(id,prefs.style[id]);
+    lv_obj_t *p=box(parent,x,y,208,252,42,0x10141a);
     lv_obj_set_style_border_width(p,2,0);
     lv_obj_set_style_border_color(p,C(0x303640),0);
-    if(candidate==MONO)mono_preview(p);
-    else if(candidate==TERMINAL)terminal_preview(p);
-    else if(candidate==ORBIT){
-        lv_obj_t *d=box(p,12,7,180,180,90,0x0e1724);
-        lv_obj_add_event_cb(d,dial_draw,LV_EVENT_DRAW_MAIN,NULL);
-    }else if(candidate==PULSE){
+    if(id==MONO)mono_preview(p,accent);
+    else if(id==TERMINAL)terminal_preview(p,accent);
+    else if(id==ORBIT)dial_preview(p);
+    else if(id==PULSE){
         label(p,14,18,176,&watch_17,accent,"12 / 24       86%");
         label(p,0,57,204,&dial_48,WHITE,"10:28");
         for(int i=0;i<30;i++)box(p,14+6*i,111,3,9,2,i<19?accent:0x43484a);
-    }else if(candidate==DUSK){
+    }else if(id==DUSK){
         landscape(p,5,16,194,168);
         label(p,0,39,204,&dial_48,WHITE,"10:28");
     }else{
@@ -450,16 +590,19 @@ static void preview(void){
         label(p,4,131,118,&watch_82,WHITE,"28");
         for(int i=0;i<7;i++)box(p,19+i*26,213,10,10,5,i==3?accent:0x53525a);
     }
-    for(int i=0;i<faces[candidate].count;i++){
-        const widget *v=&widgets[draft[i]];
-        int x=14+i*92,y=candidate==PULSE?134:190,w=84,h=41;
-        if(candidate==QUIET){x=120;y=64+i*66;w=73;h=58;}
+    for(int i=0;i<faces[id].count;i++){
+        const widget *v=&widgets[slots[i]];
+        int x=14+i*92,y=id==PULSE?134:190,w=84,h=41;
+        if(id==QUIET){x=120;y=64+i*66;w=73;h=58;}
         if(i==2){x=14;y=184;w=176;}
         lv_obj_t *b=box(p,x,y,w,h,13,v->background);
-        label(b,0,(h-watch_17.line_height)/2,w,&watch_17,candidate==DUSK?accent:v->color,draft_name(i));
+        label(b,0,(h-watch_17.line_height)/2,w,&watch_17,id==DUSK?accent:v->color,slot_name(id,i,slots[i]));
     }
+    return p;
 }
+#include "face_carousel.inc"
 void picker_create(void){
+    memset(&carousel,0,sizeof carousel);
     if(aod){
         reduced(candidate);
         char buf[48];
@@ -473,14 +616,29 @@ void picker_create(void){
     }
     picker_header("选择表盘");
     button(308,47,80,42,CARD,"AOD",FACE_AOD);
-    preview();
+    carousel_create();
     button(18,176,62,66,CARD,"<",PREV);
     button(330,176,62,66,CARD,">",NEXT);
-    unsigned accent=color_for(candidate,draft_style);
-    label(root,90,347,230,&watch_22,WHITE,faces[candidate].name);
-    for(unsigned i=0;i<FACE_COUNT;i++)box(root,154+i*18,388,12,5,3,i==candidate?accent:0x40434a);
     button(30,413,167,61,CARD,"编辑组件",EDITOR);
-    button(209,413,171,61,accent,candidate==prefs.selected?"使用中":"应用",APPLY);
+    carousel.apply=button(209,413,171,61,color_for(candidate,draft_style),candidate==prefs.selected?"使用中":"应用",APPLY);
+}
+static struct {
+    lv_obj_t *slot[3],*accent,*save,*seconds;
+    lv_color_t from,to;
+} editor;
+static void editor_accent(void *o,int32_t value){
+    lv_color_t color=lv_color_mix(editor.to,editor.from,value);
+    lv_obj_set_style_bg_color(o,color,0);
+    lv_obj_set_style_bg_color(lv_obj_get_parent(editor.save),color,0);
+}
+static void update_slot(int i){
+    lv_obj_t *row=editor.slot[i];
+    const widget *v=&widgets[draft[i]];
+    lv_obj_set_style_bg_color(row,C(v->background),0);
+    lv_obj_t *name=lv_obj_get_child(row,1);
+    lv_obj_set_style_text_color(name,C(v->color),0);
+    lv_obj_set_style_text_color(lv_obj_get_child(row,2),C(v->color),0);
+    change_value(name,slot_name(candidate,i,draft[i]),1);
 }
 void editor_create(void){
     picker_header("编辑组件");
@@ -488,18 +646,18 @@ void editor_create(void){
     const char *where[]={"左侧","右侧","底部"};
     for(int i=0;i<faces[candidate].count;i++){
         const widget *v=&widgets[draft[i]];
-        lv_obj_t *b=box(root,25,104+i*76,360,68,24,v->background);
+        lv_obj_t *b=editor.slot[i]=box(root,25,104+i*76,360,68,24,v->background);
         tap(b,SLOT0+i);
         const char *pos=candidate==QUIET?(i==0?"上方":"下方"):where[i];
         left(b,22,22,78,&watch_17,GRAY,pos);
-        left(b,107,18,180,&watch_22,v->color,draft_name(i));
+        left(b,107,18,180,&watch_22,v->color,slot_name(candidate,i,draft[i]));
         label(b,292,18,46,&watch_22,v->color,">");
     }
     unsigned accent=color_for(candidate,draft_style);
-    button(30,339,167,56,accent,(draft_style&3)?"强调色":"默认色",FACE_COLOR);
-    button(209,339,171,56,CARD,(draft_style&4)?"秒  开":"秒  关",FACE_SECONDS);
+    editor.accent=button(30,339,167,56,accent,(draft_style&3)?"强调色":"默认色",FACE_COLOR);
+    editor.seconds=button(209,339,171,56,CARD,(draft_style&4)?"秒  开":"秒  关",FACE_SECONDS);
     button(30,412,167,62,CARD,"取消",CANCEL);
-    button(209,412,171,62,accent,"保存",SAVE);
+    editor.save=button(209,412,171,62,accent,"保存",SAVE);
 }
 void face_action(int action){
     if(action==MONO_BLANK)return;
@@ -513,26 +671,40 @@ void face_action(int action){
     }
     if(action==FACE_AOD){aod=true;push_detail(PICKER);return;}
     else if(action==FACE_COLOR||action==FACE_SECONDS){
-        if(action==FACE_COLOR)draft_style=(draft_style&4)|((draft_style+1)&3);
-        else draft_style^=4;
-        watch_show(EDITOR);return;
+        if(watch_current()!=EDITOR)return;
+        if(action==FACE_COLOR){
+            draft_style=(draft_style&4)|((draft_style+1)&3);
+            lv_obj_t *o=lv_obj_get_parent(editor.accent);
+            editor.from=lv_obj_get_style_bg_color(o,0);
+            editor.to=C(color_for(candidate,draft_style));
+            change_value(editor.accent,(draft_style&3)?"强调色":"默认色",1);
+            animate_ui(o,editor_accent,0,255,202);
+        }else{
+            draft_style^=4;
+            change_value(editor.seconds,(draft_style&4)?"秒  开":"秒  关",(draft_style&4)?1:-1);
+        }
+        return;
     }else if(action==CANCEL)load_draft();
     else if(action==NEXT||action==PREV){
-        candidate=(candidate+(action==NEXT?1:FACE_COUNT-1))%FACE_COUNT;
-        load_draft();
+        if(watch_current()==PICKER && carousel.track)
+            carousel_snap(carousel.target+(action==NEXT?FACE_PITCH:-FACE_PITCH),0,true);
+        return;
     }else if(action==SAVE||action==APPLY){
         prefs.selected=candidate;
         if(action==SAVE){
             memcpy(prefs.slots[candidate],draft,sizeof draft);
             prefs.style[candidate]=draft_style;
         }
-        watch_show(HOME);return;
+        apply_face();return;
     }else if(action>=SLOT0 && action<SLOT0+faces[candidate].count){
+        if(watch_current()!=EDITOR)return;
         int i=action-SLOT0;
         int id=(draft[i]+1)%WIDGET_COUNT;
-        for(int j=0;j<faces[candidate].count;j++)if(draft[j]==id)draft[j]=draft[i];
+        for(int j=0;j<faces[candidate].count;j++)if(draft[j]==id){
+            draft[j]=draft[i];update_slot(j);
+        }
         draft[i]=(uint8_t)id;
-        watch_show(EDITOR);return;
+        update_slot(i);return;
     }else return;
     watch_show(PICKER);
 }

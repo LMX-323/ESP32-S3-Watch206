@@ -6,7 +6,10 @@
 #include "src/misc/cache/instance/lv_image_cache.h"
 #include "src/draw/lv_draw_triangle.h"
 enum { ROW_H=62, LIST_H=372, TRACK_W=336, STORE_MODE=23 };
+enum { TOOLS_Y=53, SHADE_Y=145, INFO_Y=199, SEEK_Y=304, KEYS_Y=375, MINI_Y=389, FEATHER=32 };
 static lv_obj_t *controls,*empty,*rescan,*knob,*slider,*list,*extent,*thumb;
+static lv_obj_t *toolbar,*metadata,*scrubber,*transport_keys;
+static int tray_position;
 static int preview=-1;
 static music_info touch_track;
 static bool detail, switching, failed,immersed;
@@ -71,7 +74,7 @@ static void track_name(unsigned index,lv_obj_t *target,lv_obj_t *format){
 }
 static void triangle(lv_layer_t *layer,int x,int y,int width,int height,unsigned color){
     lv_draw_triangle_dsc_t d;lv_draw_triangle_dsc_init(&d);
-    d.color=C(color);
+    d.color=C(color);d.opa=layer->opa;
     d.p[0]=(lv_point_precise_t){x,y-height};
     d.p[1]=(lv_point_precise_t){x+width,y};
     d.p[2]=(lv_point_precise_t){x,y+height};
@@ -84,7 +87,7 @@ static void transport_glyph(lv_event_t *e){
     int action=(int)(intptr_t)lv_event_get_user_data(e);
     lv_layer_t *layer=lv_event_get_layer(e);
     lv_draw_line_dsc_t d;lv_draw_line_dsc_init(&d);
-    d.round_start=d.round_end=true;d.color=C(WHITE);d.width=5;
+    d.round_start=d.round_end=true;d.color=C(WHITE);d.width=5;d.opa=layer->opa;
     if(action==MUSIC_PLAY_BUTTON){
         if(last.state==MUSIC_PLAYING){
             d.color=C(WHITE);d.width=9;
@@ -114,7 +117,7 @@ static void glass(lv_obj_t *b,bool focus){
 }
 static lv_obj_t *transport(int x,int y,int size,int action){
     bool main=action==MUSIC_PLAY_BUTTON;
-    lv_obj_t *b=ui_surface(controls,x,y,size,size,size/2,main?TEAL:PANEL,action,main);
+    lv_obj_t *b=ui_surface(transport_keys,x,y,size,size,size/2,main?TEAL:PANEL,action,main);
     glass(b,main);
     if(main)lv_obj_add_event_cb(b,stop_held,LV_EVENT_LONG_PRESSED,NULL);
     lv_obj_add_event_cb(b,transport_glyph,LV_EVENT_DRAW_MAIN,(void*)(intptr_t)action);
@@ -169,27 +172,66 @@ static void mask_gradient(lv_obj_t *p,int y,int height,int from,int to){
     lv_obj_set_style_bg_main_opa(shade,from,0);
     lv_obj_set_style_bg_grad_opa(shade,to,0);
 }
-static void fade_overlay(void *obj,int32_t opacity){
-    lv_obj_set_style_opa(obj,opacity,0);
-    if(!opacity && obj==(immersed?controls:mini))lv_obj_add_flag(obj,LV_OBJ_FLAG_HIDDEN);
+// Keep the cover and the two gradients in place. Move just the feathered
+// edge of the shade. In particular, do not re-blend a whole photo on
+// every frame just to fade out a line of text or a transport button.
+static int shade_edge(int p){
+    return (H-SHADE_Y+FEATHER)*LV_CLAMP(0,p-60,790)/790;
+}
+static void clip_shade(lv_event_t *e){
+    if(!tray_position)return;
+    if(lv_event_get_code(e)==LV_EVENT_COVER_CHECK){
+        lv_event_set_cover_res(e,LV_COVER_RES_MASKED);
+        return;
+    }
+    lv_layer_t *layer=lv_event_get_layer(e);
+    lv_area_t a;lv_obj_get_coords(lv_event_get_target_obj(e),&a);
+    int edge=shade_edge(tray_position);
+    a.y2=a.y1+edge-1;a.y1=a.y2-FEATHER+1;
+    if(a.y1<=layer->_clip_area.y2 && a.y2>=layer->_clip_area.y1){
+        lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);
+        d.bg_grad.dir=LV_GRAD_DIR_VER;
+        d.bg_grad.stops[0].color=d.bg_grad.stops[1].color=C(0);
+        d.bg_grad.stops[1].opa=edge<169?145*edge/169:145+68*(edge-169)/188;
+        lv_draw_rect(layer,&d,&a);
+    }
+    layer->_clip_area.y1=LV_MAX(layer->_clip_area.y1,a.y2+1);
+}
+static void tray_part(lv_obj_t *o,int amount,int dy){
+    int alpha=LV_CLAMP(0,amount,255);
+    lv_obj_set_flag(o,LV_OBJ_FLAG_HIDDEN,!alpha);
+    perf_num(o,LV_STYLE_TRANSLATE_Y,(255-alpha)*dy/255);
+    perf_num(o,LV_STYLE_OPA,alpha);
+}
+static void move_tray(void *obj,int32_t p){
+    int old=shade_edge(tray_position),edge=shade_edge(p);
+    tray_position=p;
+    if(old!=edge){
+        lv_area_t a;lv_obj_get_coords(obj,&a);
+        a.y2=a.y1+LV_MAX(old,edge)-1;
+        a.y1+=LV_MIN(old,edge)-FEATHER;
+        lv_obj_invalidate_area(obj,&a);
+    }
+    tray_part(toolbar,last.count?255-p:0,-12);
+    tray_part(metadata,425-p,13);
+    tray_part(scrubber,last.count?586-p:0,11);
+    tray_part(transport_keys,last.count?774-p:0,20);
+    tray_part(mini,(p-740)*255/260,19);
 }
 static void set_immersed(bool hide,bool animate){
     immersed=hide;
-    lv_obj_t *show=hide?mini:controls,*other=hide?controls:mini;
-    lv_obj_remove_flag(show,LV_OBJ_FLAG_HIDDEN);
-    if(animate){
-        animate_ui(show,fade_overlay,lv_obj_get_style_opa(show,0),255,180);
-        animate_ui(other,fade_overlay,lv_obj_get_style_opa(other,0),0,180);
-    }else{
-        lv_anim_delete(show,fade_overlay);lv_anim_delete(other,fade_overlay);
-        fade_overlay(show,255);fade_overlay(other,0);
+    int target=hide?1000:0;
+    if(animate)animate_ui(controls,move_tray,tray_position,target,hide?288:304);
+    else{
+        lv_anim_delete(controls,move_tray);
+        move_tray(controls,target);
     }
 }
 static void show_position(unsigned pos,unsigned seconds){
     int x=(pos*TRACK_W+500)/1000;
-    lv_obj_set_width(progress,x);
-    lv_obj_set_width(fine,(pos*330+500)/1000);
-    lv_obj_set_x(knob,x+6);
+    perf_num(progress,LV_STYLE_WIDTH,x);
+    perf_num(fine,LV_STYLE_WIDTH,(pos*330+500)/1000);
+    perf_num(knob,LV_STYLE_X,x+6);
     format_time(elapsed,seconds,false);
 }
 // Preview while dragging. Only commit on release for the same playback instance.
@@ -233,7 +275,7 @@ static void corner_draw(lv_event_t *e){
     int x=a.x1+28,y=a.y1+28;
     lv_layer_t *layer=lv_event_get_layer(e);
     lv_draw_line_dsc_t d;lv_draw_line_dsc_init(&d);
-    d.round_start=d.round_end=true;d.color=C(WHITE);d.width=3;
+    d.round_start=d.round_end=true;d.color=C(WHITE);d.width=3;d.opa=layer->opa;
 #define SEG(i,j,u,v) do{d.p1=(lv_point_precise_t){x+(i),y+(j)};d.p2=(lv_point_precise_t){x+(u),y+(v)};lv_draw_line(layer,&d);}while(0)
     if(o!=mode){
         for(int i=-8;i<=8;i+=8){SEG(-6,i,11,i);SEG(-12,i,-12,i+1);}
@@ -250,12 +292,12 @@ static void corner_draw(lv_event_t *e){
 #undef SEG
 }
 static lv_obj_t *corner(int x,int action){
-    lv_obj_t *o=ui_surface(controls,x,53,56,56,28,0,action,false);
+    lv_obj_t *o=ui_surface(toolbar,x,0,56,56,28,0,action,false);
     glass(o,false);lv_obj_add_event_cb(o,corner_draw,LV_EVENT_DRAW_MAIN,NULL);
     return o;
 }
-static lv_obj_t *overlay(void){
-    lv_obj_t *o=box(root,0,0,W,H,0,0);
+static lv_obj_t *overlay(int y,int height){
+    lv_obj_t *o=box(root,0,y,W,height,0,0);
     lv_obj_set_style_bg_opa(o,0,0);lv_obj_add_flag(o,LV_OBJ_FLAG_EVENT_BUBBLE);
     return o;
 }
@@ -264,7 +306,6 @@ static void player(void){
     lv_obj_set_style_bg_grad_dir(back,LV_GRAD_DIR_VER,0);
     lv_obj_set_style_bg_grad_color(back,C(0x111226),0);
     tap(back,MUSIC_IMMERSE);
-    lv_obj_set_style_bg_color(back,C(0x275650),LV_STATE_PRESSED);
     for(int i=0;i<7;i++){
         int r=82-i*7;
         lv_obj_t *g=box(back,205-r,157-r,r*2,r*2,r,i?0x15282e:0x111d24);
@@ -272,19 +313,25 @@ static void player(void){
         lv_obj_set_style_border_color(g,C(0x325456),0);
     }
     box(back,178,130,54,54,27,0x73dbca);box(back,199,151,12,12,6,0x17282a);
-    photo_layer=overlay();mask_gradient(root,0,134,175,0);
-    mini=overlay();mask_gradient(mini,389,113,0,183);
-    mini_title=line(mini,32,430,346,WHITE,"");
-    lv_obj_t *base=box(mini,40,478,330,3,1,0x666b75);
+    photo_layer=overlay(0,H);mask_gradient(root,0,134,175,0);
+    controls=overlay(SHADE_Y,H-SHADE_Y);
+    mask_gradient(controls,0,169,0,145);
+    mask_gradient(controls,169,188,145,213);
+    lv_obj_add_event_cb(controls,clip_shade,LV_EVENT_COVER_CHECK,NULL);
+    lv_obj_add_event_cb(controls,clip_shade,LV_EVENT_DRAW_MAIN_BEGIN,NULL);
+    metadata=overlay(INFO_Y,113);
+    scrubber=overlay(SEEK_Y,68);
+    transport_keys=overlay(KEYS_Y,96);
+    mini=overlay(MINI_Y,H-MINI_Y);mask_gradient(mini,0,113,0,183);
+    mini_title=line(mini,32,430-MINI_Y,346,WHITE,"");
+    lv_obj_t *base=box(mini,40,478-MINI_Y,330,3,1,0x666b75);
     fine=box(base,0,0,0,3,1,TEAL);
-    controls=overlay();
-    mask_gradient(controls,145,169,0,145);
-    mask_gradient(controls,314,188,145,213);
+    toolbar=overlay(TOOLS_Y,56);
     mode=corner(25,MUSIC_MODE);corner(329,MUSIC_LIST);
-    title=line(controls,23,250,364,WHITE,"");
+    title=line(metadata,23,250-INFO_Y,364,WHITE,"");
     lv_obj_set_style_text_letter_space(title,1,0);
-    meta=line(controls,25,281,360,0xd6e2e3,"");
-    slider=box(controls,21,304,TRACK_W+32,51,0,0);
+    meta=line(metadata,25,281-INFO_Y,360,0xd6e2e3,"");
+    slider=box(scrubber,21,0,TRACK_W+32,51,0,0);
     lv_obj_set_style_bg_opa(slider,0,0);
     lv_obj_add_flag(slider,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK|LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(slider,seek_touch,LV_EVENT_ALL,NULL);
@@ -292,15 +339,15 @@ static void player(void){
     lv_obj_set_style_bg_opa(track,82,0);
     progress=box(slider,16,24,0,6,3,TEAL);
     knob=box(slider,6,17,20,20,10,WHITE);
-    elapsed=ui_line(controls,37,348,156,&watch_17,WHITE,"",LV_TEXT_ALIGN_LEFT);
-    total=ui_line(controls,216,348,157,&watch_17,WHITE,"",LV_TEXT_ALIGN_RIGHT);
-    transport(46,386,72,MUSIC_PREVIOUS);
-    toggle=transport(158,375,94,MUSIC_PLAY_BUTTON);
-    transport(292,386,72,MUSIC_FOLLOWING);
-    badge=box(controls,112,60,186,44,22,0x071216);
+    elapsed=ui_line(scrubber,37,348-SEEK_Y,156,&watch_17,WHITE,"",LV_TEXT_ALIGN_LEFT);
+    total=ui_line(scrubber,216,348-SEEK_Y,157,&watch_17,WHITE,"",LV_TEXT_ALIGN_RIGHT);
+    transport(46,386-KEYS_Y,72,MUSIC_PREVIOUS);
+    toggle=transport(158,375-KEYS_Y,94,MUSIC_PLAY_BUTTON);
+    transport(292,386-KEYS_Y,72,MUSIC_FOLLOWING);
+    badge=box(toolbar,112,60-TOOLS_Y,186,44,22,0x071216);
     lv_obj_set_style_bg_opa(badge,175,0);
     message=line(badge,0,9,186,WHITE,"");
-    status=line(controls,20,210,370,WHITE,"");
+    status=line(metadata,20,210-INFO_Y,370,WHITE,"");
     rescan=lv_obj_get_parent(key(root,135,308,140,64,"重扫",MUSIC_PLAY_BUTTON,true));
     lv_obj_add_flag(rescan,LV_OBJ_FLAG_HIDDEN);
     requested_serial=0;toasting=false;
@@ -318,17 +365,13 @@ static void player_sync(music_info before,bool force){
     }
     if(changed || before.state!=s.state || before.seeking!=s.seeking){
         bool bad=s.state>=MUSIC_NO_CARD;
-        if((bad || !s.count) && immersed)set_immersed(false,false);
+        if((bad || !s.count) && (immersed || tray_position))set_immersed(false,false);
         lv_label_set_text(status,s.seeking?"正在定位":bad || s.state==MUSIC_END || s.state==MUSIC_OPENING?state_name(s.state):"");
         lv_obj_set_style_text_color(status,C(bad?CORAL:WHITE),0);
-        lv_obj_set_y(status,bad?216:202);
+        lv_obj_set_y(status,(bad?216:202)-INFO_Y);
+        if(force || !!before.count!=!!s.count)move_tray(controls,tray_position);
         if(!s.count){lv_label_set_text(title,"请重新插入 TF 卡");lv_label_set_text(meta,"");}
         lv_obj_set_flag(rescan,LV_OBJ_FLAG_HIDDEN,s.count!=0);
-        for(unsigned i=0;i<lv_obj_get_child_count(controls);i++){
-            lv_obj_t *o=lv_obj_get_child(controls,i);
-            if(o!=status && o!=title && o!=meta && o!=badge && i>=2)
-                lv_obj_set_flag(o,LV_OBJ_FLAG_HIDDEN,!s.count);
-        }
         lv_obj_invalidate(toggle);
     }
     if(s.count && s.serial!=requested_serial && s.state!=MUSIC_OPENING &&

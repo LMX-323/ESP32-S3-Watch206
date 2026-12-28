@@ -6,6 +6,7 @@ static wireless_state radios;
 static wireless_request outgoing;
 static char selected_ap[33];
 static lv_obj_t *password_field,*password_hint;
+static int radio_switch_from=-1;
 #ifdef WATCH206_IOS
 enum { FORGET_PHONE=142, STORE_BLE=9, LAN_LOCK=0x4c414e31, PAIR_LOCK=0x50414952 };
 static bool confirm_phone,resume_ble;
@@ -105,7 +106,7 @@ void wireless_publish(const wireless_state *s){
     deck.wifi=s->wifi!=NET_OFF && s->wifi!=NET_FAILED && s->wifi!=NET_ERROR;
     snprintf(names[0],sizeof names[0],"%s",s->wifi==NET_UP?s->ssid:"");
     snprintf(names[1],sizeof names[1],"%s",s->ble==BLE_LINK?"BLE":"");
-    if(watch_asleep() || !bar)return;
+    if(watch_asleep() || !live_status.bar)return;
     status_update(POWER);
     watch_page page=watch_current();
 #ifdef WATCH206_MQTT
@@ -118,8 +119,9 @@ void wireless_publish(const wireless_state *s){
         return;
     }
 #endif
-    if(page==CONTROL || (page==SETTINGS && (!section ||
-       (section==SET_WIFI && !selected_ap[0] && changed) || (section==SET_BT && bt_changed))))
+    if(page==CONTROL)deck_refresh(0);
+    else if(page==SETTINGS && (!section ||
+       (section==SET_WIFI && !selected_ap[0] && changed) || (section==SET_BT && bt_changed)))
         wireless_refresh_page();
 }
 static void wifi_command(int op){
@@ -199,7 +201,15 @@ static bool wireless_action(int action){
         memcpy(outgoing.password,pass,strlen(pass)+1);
         selected_ap[0]=0;
     }else return false;
-    watch_show(watch_current());
+    if(!deck_refresh(action)){
+        // A radio detail page replaces its scan/pair controls. Preserve the
+        // moving switch through that synchronous rebuild.
+        if(watch_current()==SETTINGS && ((action==RADIO && section==SET_BT) ||
+           (action==WIFI && section==SET_WIFI && !selected_ap[0])))
+            radio_switch_from=(int)(intptr_t)lv_obj_get_user_data(switches[0]);
+        watch_show(watch_current());
+        radio_switch_from=-1;
+    }
     return true;
 }
 static void wireless_details(int i){
@@ -207,8 +217,11 @@ static void wireless_details(int i){
     bool on=enabled(i);
     lv_obj_t *row=ui_surface(root,20,89,370,64,18,PANEL,i?RADIO:WIFI,false);
     ui_line(row,18,18,263,&wrist_21,WHITE,radio_text(i),LV_TEXT_ALIGN_LEFT);
-    box(row,297,18,54,28,14,on?accent_color():UI_DIM);
-    box(row,on?326:300,21,22,22,11,WHITE);
+    switches[0]=make_switch(row,18,on);
+    if(radio_switch_from>=0){
+        lv_obj_set_user_data(switches[0],(void*)(intptr_t)radio_switch_from);
+        switch_to(switches[0],on);
+    }
     if(i){
         glyph(root,187,198,RADIO,on?SKY:GRAY);
         label(root,0,258,W,&wrist_21,WHITE,on?radios.device:"Watch206");

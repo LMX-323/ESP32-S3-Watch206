@@ -33,6 +33,8 @@ The component manager resolves dependencies from `idf/dependencies.lock`. The su
 
 ## 文档
 
+- [S4.1 全局动效、前后对照视频和性能数据](docs/MOTION.md)
+- [Windows 动画模拟器、逐帧对比与实机校准](docs/SIMULATOR.md)
 - [MQTT 接口](docs/MQTT.md) · [通信契约](docs/CONTRACT.md) · [PC 端协议](docs/PC-v1.md)
 - [TF 音乐](music/README.md) · [电源策略](docs/POWER.md)
 - PC 适配器及完整桌面 SDK 不包含在本次固件源码快照中。部分模拟器、测试脚本需另外准备已注明的依赖。

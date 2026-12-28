@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+set(COMPONENTS main)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(watch206_ram)
+if(NOT CONFIG_APP_BUILD_TYPE_RAM OR CONFIG_APP_BUILD_BOOTLOADER OR NOT CONFIG_IDF_TARGET_ESP32S3)
+    message(FATAL_ERROR "Only ESP32-S3 RAM builds are allowed")
+endif()

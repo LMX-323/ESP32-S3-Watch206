@@ -21,8 +21,7 @@ static void terminal(void){
     date=label(panel,80,211,208,&watch_22,WHITE,"");
     box(panel,291,227,54,1,0,0x407674);
 }
-static void terminal_preview(lv_obj_t *p){
-    unsigned ink=color_for(candidate,draft_style);
+static void terminal_preview(lv_obj_t *p,unsigned ink){
     lv_obj_t *panel=terminal_panel(p,true,ink);
     label(panel,0,50,174,&dial_48,ink,"10:28");
     label(panel,0,109,174,&watch_17,WHITE,"12 / 24");

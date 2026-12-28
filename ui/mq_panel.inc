@@ -57,7 +57,8 @@ static void mq_prompt_view(const mq_prompt *q){
     int rows=q->count>2?2:1;
     int bottom=edit?174:rows==2?258:319;
     lv_obj_t *b=box(root,22,91,366,bottom-91,22,0x152330);
-    lv_obj_add_flag(b,LV_OBJ_FLAG_SCROLLABLE);
+    // box() clears CLICKABLE, which is needed to receive pointer drags.
+    lv_obj_add_flag(b,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_scroll_dir(b,LV_DIR_VER);
     lv_obj_set_style_pad_all(b,16,0);
     int y=0;
@@ -122,8 +123,7 @@ void mq_codex_create(void){
     lv_obj_t *quota=box(root,22,214,366,94,25,CARD);
     left(quota,24,21,196,UI_BODY,WHITE,"剩余额度");
     mq_card.value=ui_line(quota,204,15,138,&watch_34,WHITE,"",LV_TEXT_ALIGN_RIGHT);
-    box(quota,24,63,318,9,5,UI_TRACK);
-    mq_card.meter=box(quota,24,63,1,9,5,SKY);
+    mq_card.meter=progress_track(quota,24,63,318,9,UI_TRACK,SKY);
     mq_card.action=ui_surface(root,22,319,366,65,23,PANEL,MQ_READ,false);
     glyph(mq_card.action,16,15,INBOX,SKY);
     mq_card.message=left(mq_card.action,63,18,256,&wrist_21,WHITE,"");
@@ -139,23 +139,25 @@ void mq_codex_update(void){
     int code=radios.mq.mode==MQ_OFF?-1:radios.mq.code;
     const char *status=code<0?"暂无数据":bridge_status(false);
     bool large=code>=0 && code!=5;
-    lv_obj_set_style_text_font(mq_card.status,large?&metric_31:&wrist_21,0);
-    lv_label_set_text(mq_card.status,status);
+    const lv_font_t *font=large?&metric_31:&wrist_21;
+    if(lv_obj_get_style_text_font(mq_card.status,0)!=font)lv_obj_set_style_text_font(mq_card.status,font,0);
+    perf_label(mq_card.status,status);
     lv_obj_set_style_text_color(mq_card.status,C(code==BR_FAILED?CORAL:code==BR_DONE?MINT:WHITE),0);
     int pct=bridge_quota();
-    if(pct<0)lv_label_set_text(mq_card.value,"--");
-    else lv_label_set_text_fmt(mq_card.value,"%d%%",pct);
-    lv_obj_set_width(mq_card.meter,pct<0?0:318*pct/100);
+    char value[16]="--";
+    if(pct>=0)snprintf(value,sizeof value,"%d%%",pct);
+    perf_label(mq_card.value,value);
+    progress_value(mq_card.meter,pct<0?0:318*pct/100);
     const mq_prompt *q=&radios.mq.prompt;
     bool active=q->kind && !notice_locked();
     const char *msg=notice_locked()?"消息已锁定":!active?"暂无消息":
         q->kind==MQ_NOTIFY?"查看新消息":q->kind==MQ_SLEEP?"查看请求":"有消息待回复";
-    lv_label_set_text(mq_card.message,msg);
+    perf_label(mq_card.message,msg);
     lv_obj_set_style_text_color(mq_card.message,C(active?WHITE:GRAY),0);
     lv_obj_set_style_bg_color(mq_card.action,C(active?0x1b3548:PANEL),0);
     lv_obj_set_flag(mq_card.action,LV_OBJ_FLAG_CLICKABLE,active);
     lv_obj_set_flag(mq_card.arrow,LV_OBJ_FLAG_HIDDEN,!active);
-    lv_label_set_text(mq_card.link,mq_mode_label());
+    perf_label(mq_card.link,mq_mode_label());
 }
 static void mq_diagnostics(void){
     mq_header("连接详情");

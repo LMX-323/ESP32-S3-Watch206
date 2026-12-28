@@ -67,6 +67,7 @@ static bool tiles_aligned(void){
 }
 static int center_colon(void){
     int lo=502,hi=0,top=502,bottom=0;
+    int left=WIDTH,right=0;
     int group=0;bool prior=false;
     for(int x=0;x<410;x++){
       bool lit=false;
@@ -74,12 +75,16 @@ static int center_colon(void){
         if(pixels[y][x]<0x808080)continue;
         if(!prior && !lit)group++;
         lit=true;
-        if(group==3){lo=LV_MIN(lo,y);hi=LV_MAX(hi,y);}
+        if(group==3){
+            lo=LV_MIN(lo,y);hi=LV_MAX(hi,y);
+            left=LV_MIN(left,x);right=LV_MAX(right,x);
+        }
         else {top=LV_MIN(top,y);bottom=LV_MAX(bottom,y);}
     }
       prior=lit;
     }
-    return group==5 && hi>lo && bottom>top && abs((hi+lo)-(top+bottom))<=2;
+    return group==5 && hi>lo && bottom>top && abs((hi+lo)-(top+bottom))<=2 &&
+           abs((left+right)-(WIDTH-1))<=2;
 }
 static int centered_battery(void){
     int l=40,r=-1,t=48,b=25;
@@ -210,7 +215,11 @@ static int mono_tests(void){
     down=false;wait_sim(190);VERIFY(system_count()==count);
     swipe(70,164,31,0);VERIFY(system_count()==count-1);
     press(362,72);ancs_key('N');wait_sim(120);press(362,72);VERIFY(system_count()==1);
-    watch_show(TIMER);watch_timer_set(2);press(275,425);VERIFY(watch_running());
+    watch_show(TIMER);watch_timer_set(86399);press(275,425);wait_sim(320);
+    VERIFY(watch_running() && save("timer-hours.png"));
+    ink_bounds hours=visible_ink("timer_hours",0,112,WIDTH-1,290);
+    VERIFY(hours.w>320 && hours.w<=WIDTH-40 && abs(hours.x-(WIDTH-1))<=4 && abs(hours.y-335)<=4);
+    watch_timer_set(2);press(275,425);VERIFY(watch_running());
     watch_show(CARDS);VERIFY(popup_trace());VERIFY(save("popup.png") && !watch_running());
     swipe(202,490,0,-32);wait_sim(240);VERIFY(alert_active() && watch_current()==CARDS);
     swipe(110,462,0,-24);wait_sim(330);VERIFY(alert_active() && watch_current()==CARDS);

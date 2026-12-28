@@ -17,6 +17,8 @@ static record state;
 static lv_timer_t *deadline;
 static int editing=-1, next_edit=-1;
 static entry draft;
+static lv_obj_t *edit_time,*edit_rule;
+static struct {lv_obj_t *time,*rule,*toggle;} rows[N];
 static unsigned fired_minute[N];
 static const char *modes[]={"仅一次","每天","工作日"};
 #define DAY 86400000ULL
@@ -106,6 +108,26 @@ static void digits(char *s,unsigned minute){
 }
 void alarms_bookmark(void){next_edit=editing;}
 void alarms_forget(void){next_edit=-1;}
+static void alarm_tint(void *button,int32_t value){
+    lv_obj_set_style_bg_color(button,lv_color_mix(C(0xc395ff),C(CARD),value),0);
+    lv_obj_t *name=lv_obj_get_child(button,0);
+    lv_color_t ink=C(value>=135?DARK:WHITE);
+    if(!lv_color_eq(lv_obj_get_style_text_color(name,0),ink))
+        lv_obj_set_style_text_color(name,ink,0);
+}
+static void update_switch(int i){
+    entry *a=&state.slots[i];
+    bool on=a->enabled || a->snooze;
+    lv_obj_t *button=lv_obj_get_parent(rows[i].toggle);
+    lv_anim_t *flight=lv_anim_get(button,alarm_tint);
+    int from=flight?flight->current_value:on?0:255;
+    lv_obj_set_style_text_color(rows[i].time,C(on?WHITE:GRAY),0);
+    perf_label(rows[i].rule,modes[a->mode]);
+    lv_obj_set_style_text_color(rows[i].rule,C(GRAY),0);
+    perf_label(rows[i].toggle,on?"开启":"关闭");
+    lv_obj_set_style_bg_color(button,C(on?UI_PRESSED_BRIGHT:UI_PRESSED),LV_STATE_PRESSED);
+    animate_ui(button,alarm_tint,from,on?255:0,181);
+}
 void alarms_create(void){
     char text[16];
     editing=next_edit;next_edit=-1;
@@ -114,12 +136,12 @@ void alarms_create(void){
         button(48,88,143,56,CARD,"+",HUP);
         button(219,88,143,56,CARD,"+",MUP);
         digits(text,draft.minute);
-        label(root,0,166,W,&watch_82,WHITE,text);
+        edit_time=label(root,64,166,282,&watch_82,WHITE,text);
         button(48,248,143,56,CARD,"-",HDOWN);
         button(219,248,143,56,CARD,"-",MDOWN);
         char mode[64];
         snprintf(mode,sizeof mode,"重复    %s   >",modes[draft.mode]);
-        button(48,318,314,55,CARD,mode,MODE);
+        edit_rule=button(48,318,314,55,CARD,mode,MODE);
         button(48,389,141,63,CARD,"取消",DISCARD);
         button(200,389,162,63,0xc395ff,"保存并开启",COMMIT);
         return;
@@ -130,10 +152,10 @@ void alarms_create(void){
         int y=90+i*109;
         lv_obj_t *row=ui_surface(root,25,y,249,98,25,CARD,EDIT+i,false);
         digits(text,a->minute);
-        left(row,22,8,204,UI_TITLE,a->enabled||a->snooze?WHITE:GRAY,text);
-        left(row,23,59,206,UI_META,a->snooze?0xc395ff:GRAY,a->snooze?"稍后提醒中":modes[a->mode]);
+        rows[i].time=left(row,22,8,204,UI_TITLE,a->enabled||a->snooze?WHITE:GRAY,text);
+        rows[i].rule=left(row,23,59,206,UI_META,a->snooze?0xc395ff:GRAY,a->snooze?"稍后提醒中":modes[a->mode]);
         bool on=a->enabled||a->snooze;
-        button(284,y+14,101,70,on?0xc395ff:CARD,on?"开启":"关闭",SWITCH+i);
+        rows[i].toggle=button(284,y+14,101,70,on?0xc395ff:CARD,on?"开启":"关闭",SWITCH+i);
     }
     label(root,0,430,W,UI_META,GRAY,"点击时间编辑闹钟");
 }
@@ -153,7 +175,17 @@ void alarms_action(int action){
         default:return;
         }
         draft.minute=h*60+m;
-        if(action!=COMMIT){next_edit=editing;request(ALARMS);return;}
+        if(action!=COMMIT){
+            char text[64];
+            if(action==MODE){
+                snprintf(text,sizeof text,"重复    %s   >",modes[draft.mode]);
+                change_value(edit_rule,text,1);
+            }else{
+                digits(text,draft.minute);
+                change_value(edit_time,text,action==HUP || action==MUP?1:-1);
+            }
+            return;
+        }
         draft.enabled=1;draft.snooze=draft.ringing=0;
         draft.due=now?after(&draft,now):0;
         state.slots[editing]=draft;
@@ -169,7 +201,8 @@ void alarms_action(int action){
     }else return;
     persist();
     alarms_resync();
-    if(editing>=0)pop_detail();else request(ALARMS);
+    if(editing>=0)pop_detail();
+    else if(!alert_active())update_switch(action-SWITCH);
 }
 
 

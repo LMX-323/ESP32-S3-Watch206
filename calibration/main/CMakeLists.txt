@@ -1,0 +1,21 @@
+file(GLOB_RECURSE lv_src "${CMAKE_CURRENT_LIST_DIR}/../lvgl/src/*.c")
+list(FILTER lv_src EXCLUDE REGEX "/widgets/|/drivers/|/others/|/themes/")
+list(APPEND lv_src "${CMAKE_CURRENT_LIST_DIR}/../lvgl/src/widgets/label/lv_label.c"
+                   "${CMAKE_CURRENT_LIST_DIR}/../lvgl/src/themes/lv_theme.c")
+set(sources "calibrate.c" "../ui/apps.c" "../ui/shell.c" "../ui/metric_17.c" "../ui/metric_28.c" ${lv_src})
+if(COMMAND idf_component_register)
+    idf_component_register(SRCS ${sources}
+        INCLUDE_DIRS "." "../lvgl" "../ui"
+        PRIV_REQUIRES esp_timer esp_psram esp_hw_support)
+else()
+    cmake_minimum_required(VERSION 3.16)
+    project(render_check C)
+    set(COMPONENT_LIB render_check)
+    add_executable(render_check ${sources})
+    target_compile_options(render_check PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(render_check PRIVATE -Wl,--gc-sections)
+    target_include_directories(render_check PRIVATE "." "../lvgl" "../ui")
+    target_link_libraries(render_check PRIVATE m)
+endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_KCONFIG_IGNORE LV_CONF_INCLUDE_SIMPLE)
+target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -Wno-error=unused-function)
