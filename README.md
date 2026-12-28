@@ -29,7 +29,7 @@ The component manager resolves dependencies from `idf/dependencies.lock`. The su
 
 ## Flash / 烧录注意
 
-本项目是原 B16 兼容的 app-only 固件。全新原厂板卡的启动器、分区及 NVS 兼容性尚未验证。请先备份整片 Flash，核对启动 app0 地址（0x10000）和容量（0x480000），不要把 app-only 镜像写到 0x0 或全片擦除。请勿公开任何设备备份或含私有 MQTT 凭据的固件。详见 [功耗和硬件实验说明](docs/POWER.md)。现阶段不提供未经真机验证的正式发行版。
+本项目是原 B16 兼容的 app-only 固件。全新原厂板卡的启动器、分区及 NVS 兼容性尚未验证。请先备份整片 Flash，核对启动 app0 地址（0x10000）和容量（0x480000），不要把 app-only 镜像写到 0x0 或全片擦除。请勿公开任何设备备份或含私有 MQTT 凭据的固件。详见 [功耗和硬件实验说明](docs/POWER.md)。[下载 S4.1 开发测试镜像](firmware/README.md)。现阶段不提供未经真机验证的正式发行版。
 
 ## 文档
 

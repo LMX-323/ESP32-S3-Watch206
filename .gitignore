@@ -24,3 +24,6 @@ __pycache__/
 **/sdcard/
 **/TF4-preferences/
 **/backups/
+
+# Only the explicitly reviewed public development build
+!/firmware/Watch206-S4.1-QSPI40-R38-Saver.bin
