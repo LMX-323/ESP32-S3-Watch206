@@ -102,7 +102,7 @@ static void worker(void *unused){
 }
 static bool submit(command c){
     if(!inbox){
-        if(c.op!=MUSIC_ENTER)return true;
+        if(c.op!=MUSIC_ENTER && c.op!=MUSIC_BATTERY)return true;
         inbox=xQueueCreate(16,sizeof(command));
         if(!inbox)return false;
         // B16 permits external task stacks. No NVS or flash writes in this task.

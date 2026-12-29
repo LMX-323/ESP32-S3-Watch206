@@ -268,6 +268,18 @@ static void command(bool w,char *line){
 
 
 #ifdef WATCH206_IOS
+    // Local USB only; no extra Wi-Fi session, no private network identifiers.
+    if(!w && IS("BATSTAT",1)){
+        if(!lvgl_port_lock(100)){reply(false,id,"ERR LOCK");return;}
+        battery_metrics m=battery_monitor_metrics(mono_ms());
+        lvgl_port_unlock();
+        reply(false,id,"OK BATSTAT %u %u %u %llu %llu %llu %u %d %llu %llu %llu %d %u %u",
+              m.percent,m.mv,m.state,(unsigned long long)m.screen_on_ms,(unsigned long long)m.screen_off_ms,
+              (unsigned long long)m.screen_aod_ms,m.screen_wakes,m.light_supported,
+              (unsigned long long)m.light_sleep_ms,(unsigned long long)m.radio_wifi_ms,(unsigned long long)m.radio_ble_ms,
+              m.estimate_valid,m.rate_tenths,m.remaining_minutes);
+        return;
+    }
     if(!w && IS("POWERPOLICY",1)){
         if(!lvgl_port_lock(100)){reply(false,id,"ERR LOCK");return;}
         unsigned enabled=system_saver(), requested=system_brightness(), effective=system_effective_brightness(),

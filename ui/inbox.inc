@@ -428,6 +428,7 @@ bool settings_back(void){
 #ifdef WATCH206_WIRELESS
     if(selected_ap[0]){selected_ap[0]=0;watch_show(SETTINGS);return true;}
 #endif
+    if(section==TIMEOUT && battery_timeout_open){battery_timeout_open=false;section=BAT_SETTINGS;watch_show(SETTINGS);return true;}
     section=0;
     if(origin==SETTINGS)pop_detail();else watch_show(origin);
     return true;
@@ -472,6 +473,14 @@ void shell_command(int action){
         reflow(r);
         return;
     }else switch(action){
+    case BAT_TIMEOUT:battery_timeout_open=true;section=TIMEOUT;watch_show(SETTINGS);return;
+    case BAT_MONITOR:battery_monitor_enable(!battery_monitor_requested(),svc_mono_ms());watch_show(SETTINGS);return;
+    case BAT_INTERVAL:battery_monitor_cycle_interval();watch_show(SETTINGS);return;
+    case BAT_AOD:{uint8_t v=!power_aod_enabled();power_aod(v);svc_write(29,&v,1);watch_show(SETTINGS);return;}
+    case BAT_SETTINGS:
+        battery_timeout_open=false;origin=watch_current();section=action;
+        if(origin==SETTINGS)push_detail(SETTINGS);else watch_show(SETTINGS);
+        return;
 #ifndef WATCH206_WIRELESS
     case WIFI:deck.wifi=!deck.wifi;names[0][0]=0;save_deck();break;
     case RADIO:opt.bt=!opt.bt;names[1][0]=0;notices_connect(opt.bt && data.demo);break;

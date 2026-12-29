@@ -13,7 +13,7 @@ endif()
 # IDF evaluates PRIV_REQUIRES before project options are visible.
 set(MCP_LIBS mqtt json esp_http_server esp_http_client mbedtls esp_driver_gpio esp_driver_i2s espressif__esp_codec_dev)
 idf_component_register(
-    SRCS "main.c" ${MCP_FILES} "${UI}/focus.c" "${UI}/alarms.c" "${UI}/chrono.c" "${UI}/services.c" "${UI}/shell.c" "${UI}/notices.c" "${UI}/landscape.c" "${UI}/watch.c" "${UI}/apps.c" "${UI}/bridge.c" "${FACES_SRC}"
+    SRCS "main.c" ${MCP_FILES} "${UI}/focus.c" "${UI}/alarms.c" "${UI}/chrono.c" "${UI}/services.c" "${UI}/battery_monitor.c" "${UI}/shell.c" "${UI}/notices.c" "${UI}/landscape.c" "${UI}/watch.c" "${UI}/apps.c" "${UI}/bridge.c" "${FACES_SRC}"
          "${UI}/metric_17.c" "${UI}/metric_28.c" "${UI}/metric_31.c" "${UI}/watch_17.c" "${UI}/watch_22.c" "${UI}/watch_34.c" "${UI}/watch_82.c"
          "${UI}/dial_48.c" "${UI}/dial_102.c" "${UI}/dial_126.c" "${UI}/dial_150.c"
          "${UI}/card_18.c" "${UI}/card_20.c" "${UI}/card_21.c"
