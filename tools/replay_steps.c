@@ -6,8 +6,9 @@
 
 int main(void){
     char line[1024];
-    if(!fgets(line,sizeof line,stdin) ||
-       strcmp(line,"seq,ms,ax,ay,az,gx,gy,gz,steps,mark,touches,x,y,fps,heap,battery,rev,hz,threshold,filter,gap,motion\n")){
+    if(!fgets(line,sizeof line,stdin)) return 1;
+    line[strcspn(line,"\r\n")]=0;
+    if(strcmp(line,"seq,ms,ax,ay,az,gx,gy,gz,steps,mark,touches,x,y,fps,heap,battery,rev,hz,threshold,filter,gap,motion")){
         fprintf(stderr,"Expected the B14 CSV header.\n");
         return 1;
     }
