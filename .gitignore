@@ -27,6 +27,8 @@ __pycache__/
 
 # Only the explicitly reviewed public development build
 !/firmware/Watch206-S4.1-QSPI40-R38-Saver.bin
+# Reviewed app-only A/B pair and USB capture tools, no device data.
+!/firmware/Watch206-S41-Motion-AB.zip
 
 # Watch206 desktop apps and private host/device provisioning
 **/private/
