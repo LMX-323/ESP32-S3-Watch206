@@ -2,6 +2,7 @@
 
 #include "notices.h"
 #include "power_policy.h"
+#include "battery_monitor.h"
 #ifdef WATCH206_DAILY
 static bool raise_enabled=true,lower_enabled=true,wrist_lit;
 #define INITIAL_TIMEOUT 1
@@ -99,6 +100,7 @@ static void power_plan(void){
     power_mode target=sleep?(aod&&!opt.saver?P_AOD:P_SLEEP):
                       charging?P_CHARGE:opt.saver?P_SAVER:quiet?P_IDLE:P_ACTIVE;
     if(target!=mode){
+        battery_monitor_screen(now,target!=P_SLEEP,target==P_AOD);
         mode=target;
         if(mode==P_AOD){
             ambient=label(root,5,202,400,&watch_82,0x607879,"");
@@ -237,11 +239,14 @@ static atomic_uint master_volume=35;
 unsigned system_volume(void){return atomic_load(&master_volume);}
 #endif
 void shell_init(void){
+    uint8_t ambient_pref=0;
+    if(svc_read(29,&ambient_pref,1)==1 && ambient_pref==1)aod=true;
 #ifdef WATCH206_MUSIC
     uint8_t v;
     if(svc_read(STORE_VOLUME,&v,sizeof v)==sizeof v && v<=100)atomic_store(&master_volume,v);
 #endif
     load_deck();
+    battery_monitor_screen(svc_mono_ms(),!watch_asleep(),false);
     idle=lv_timer_create(idle_tick,15000,NULL);lv_timer_pause(idle);
     shade=box(lv_layer_top(),0,0,W,H,0,0);
     shell_dim(false);

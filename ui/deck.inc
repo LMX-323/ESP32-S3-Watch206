@@ -45,6 +45,7 @@ static void save_deck(void){svc_write(STORE_DECK,&deck,sizeof deck);}
 static bool enabled(int i){return i?opt.bt:deck.wifi;}
 static bool connected(int i){return enabled(i) && (names[i][0] || (i && !provided[i] && phone_session()));}
 static bool deck_refresh(int action);
+unsigned battery_radio_flags(void){return connected(0)|(connected(1)<<1);}
 
 // Move just the 54 x 28 switch. Keep the current fraction so a second tap
 // reverses the thumb mid-flight instead of starting from the opposite stop.
@@ -405,12 +406,97 @@ static void controls(lv_obj_t *parent){
 #ifdef WATCH206_DAILY
 LV_FONT_DECLARE(gesture_font)
 #endif
+enum { BAT_SETTINGS=185,BAT_TIMEOUT=186,BAT_AOD=187,BAT_MONITOR=188,BAT_INTERVAL=189 };
+static bool battery_timeout_open;
+static lv_obj_t *battery_card,*battery_track;
+static void battery_data_card(lv_obj_t *card){
+#ifdef WATCH206_IOS
+    const lv_font_t *f=&wrist_21;
+#else
+    const lv_font_t *f=UI_BODY;
+#endif
+    battery_metrics m=battery_monitor_metrics(svc_mono_ms());
+    bool tracking=battery_monitor_enabled();
+    unsigned percent=m.percent<=100?m.percent:data.battery;
+    char b[80];
+
+    if(percent<=100)snprintf(b,sizeof b,"%u%%",percent);else snprintf(b,sizeof b,"--%%");
+    left(card,16,8,146,&watch_34,MINT,b);
+    const char *state=m.state==BAT_CHARGING?"充电中":m.state==BAT_FULL?"已充满":m.state==BAT_EXTERNAL?"外部供电":m.state==BAT_DISCHARGE?"电池供电":"状态未知";
+    ui_line(card,150,15,202,f,GRAY,state,LV_TEXT_ALIGN_RIGHT);
+    if(m.mv)snprintf(b,sizeof b,"%u mV",m.mv);else snprintf(b,sizeof b,"-- mV");
+    left(card,16,50,160,f,WHITE,b);
+    if(m.estimate_valid)snprintf(b,sizeof b,"估 %u.%u%%/h",m.rate_tenths/10,m.rate_tenths%10);
+    else snprintf(b,sizeof b,"--%%/h");
+    ui_line(card,185,50,168,f,WHITE,b,LV_TEXT_ALIGN_RIGHT);
+    // Missing quarter-hour slots remain gaps, not zero or invented samples.
+    for(unsigned i=0;i<BAT_HISTORY;i++){
+        battery_point p;
+        if(!battery_monitor_history(BAT_HISTORY-1-i,&p)||p.percent>100)continue;
+        int h=LV_MAX(1,(int)p.percent*36/100);
+        box(card,16+(int)i*3,110-h,2,h,0,p.state==BAT_DISCHARGE?MINT:SKY);
+    }
+    left(card,16,113,160,f,GRAY,"24 h");
+    if(m.estimate_valid)snprintf(b,sizeof b,"约 %u h",m.remaining_minutes/60);
+    else snprintf(b,sizeof b,"续航 --");
+    ui_line(card,165,113,188,f,GRAY,b,LV_TEXT_ALIGN_RIGHT);
+    snprintf(b,sizeof b,"亮屏 %llu m  息屏 %llu m",(unsigned long long)(m.screen_on_ms/60000),(unsigned long long)(m.screen_off_ms/60000));
+    left(card,16,138,345,f,WHITE,b);
+    snprintf(b,sizeof b,"亮屏 %u 次",m.screen_wakes);
+    if(m.light_supported)snprintf(b,sizeof b,"浅睡 %llu m  亮屏 %u 次",(unsigned long long)(m.light_sleep_ms/60000),m.screen_wakes);
+    bat_tf_state tf=battery_monitor_status();
+    const char *status=tf==BAT_TF_PENDING?"TF 检查或保存中":tf==BAT_TF_BUSY?"TF 占用，暂停记录":tf==BAT_TF_NO_CARD?"请插入 TF 卡":tf==BAT_TF_ERROR?"TF 记录失败":tf==BAT_TF_OFF?"监控已关闭":b;
+    left(card,16,158,345,f,GRAY,tracking && tf==BAT_TF_READY?b:status);
+}
+static void battery_settings(void){
+#ifdef WATCH206_IOS
+    const lv_font_t *f=&wrist_21;
+#else
+    const lv_font_t *f=UI_BODY;
+#endif
+    char b[80];
+    bool tracking=battery_monitor_requested();
+    label(root,72,49,266,f,WHITE,"电池");
+    battery_card=box(root,20,84,370,180,20,PANEL);
+    battery_data_card(battery_card);
+    lv_obj_t *row=ui_surface(root,20,268,370,37,16,PANEL,SAVE_POWER,false);
+    left(row,20,7,240,f,WHITE,"省电模式");
+    make_switch(row,4,opt.saver);
+    row=ui_surface(root,20,309,370,37,16,PANEL,BAT_TIMEOUT,false);
+    left(row,20,7,240,f,WHITE,"自动息屏");
+    snprintf(b,sizeof b,"%u s >",system_effective_timeout());
+    ui_line(row,252,7,95,f,GRAY,b,LV_TEXT_ALIGN_RIGHT);
+    row=ui_surface(root,20,350,370,37,16,PANEL,BAT_AOD,false);
+    left(row,20,7,240,f,WHITE,"息屏常显 AOD");
+    make_switch(row,4,power_aod_enabled());
+    row=ui_surface(root,20,391,370,37,16,PANEL,BAT_MONITOR,false);
+    left(row,20,7,240,f,WHITE,"电量监控");
+    battery_track=make_switch(row,4,tracking);
+    row=ui_surface(root,20,432,370,37,16,PANEL,BAT_INTERVAL,false);
+    left(row,20,7,240,f,WHITE,"记录间隔");
+    snprintf(b,sizeof b,"%u min >",battery_monitor_interval());
+    ui_line(row,252,7,95,f,GRAY,b,LV_TEXT_ALIGN_RIGHT);
+}
+void battery_panel_refresh(void){
+    if(watch_current()!=SETTINGS || watch_asleep() || section!=BAT_SETTINGS || alert_active())return;
+    lv_indev_t *dev=lv_indev_get_next(NULL);
+    if(dev && lv_indev_get_state(dev)==LV_INDEV_STATE_PRESSED)return;
+    if(battery_card && lv_obj_is_valid(battery_card)){lv_obj_clean(battery_card);battery_data_card(battery_card);}
+    if(battery_track && lv_obj_is_valid(battery_track) && ((intptr_t)lv_obj_get_user_data(battery_track)!=0)!=battery_monitor_requested())
+        switch_to(battery_track,battery_monitor_requested());
+}
 static void settings(void){
+    #ifdef WATCH206_IOS
+    const char *title[]={"Wi-Fi","蓝牙","电池","主题色","表盘管理","卡片管理"};
+    const int ids[]={SET_WIFI,SET_BT,BAT_SETTINGS,THEME,PICKER,MANAGE};
+    const int icons[]={WIFI,RADIO,ENERGY,THEME,PICKER,MANAGE};
+#else
     const char *title[]={"Wi-Fi","蓝牙","自动息屏","主题色","表盘管理","卡片管理"};
-    const char *times[]={"常亮","15 秒","30 秒","60 秒"};
-    const char *themes[]={"薄荷","淡紫","橙色"};
     const int ids[]={SET_WIFI,SET_BT,TIMEOUT,THEME,PICKER,MANAGE};
     const int icons[]={WIFI,RADIO,TIMER,THEME,PICKER,MANAGE};
+#endif
+    const char *times[]={"常亮","15 秒","30 秒","60 秒"};
+    const char *themes[]={"薄荷","淡紫","橙色"};
     const unsigned hues[]={SKY,SKY,CORAL,LILAC,LILAC,MINT};
     if(!section){
         ui_header("设置");
@@ -426,10 +512,13 @@ static void settings(void){
             lv_obj_add_flag(group,LV_OBJ_FLAG_EVENT_BUBBLE);
             for(int j=0;j<n;j++){
                 int i=g*2+j;
-                const char *v=i<2?connection(i):i==2?times[opt.timeout]:i==3?themes[opt.theme]:"";
+                const char *v=i<2?connection(i):i==2?(ids[i]==BAT_SETTINGS?(opt.saver?"省电":""):times[opt.timeout]):i==3?themes[opt.theme]:"";
                 int id=ids[i],icon=icons[i];
                 const char *name=title[i];
                 const lv_font_t *font=UI_BODY,*vf=i<2?connection_font():UI_META;
+#ifdef WATCH206_IOS
+                if(i==2)font=vf=&wrist_21;
+#endif
                 unsigned hue=hues[i];
 #ifdef WATCH206_MQTT
                 if(j==2){
@@ -447,11 +536,12 @@ static void settings(void){
         }
         return;
     }
+    if(section==BAT_SETTINGS){battery_settings();return;}
     int count=section==MANAGE?7:section==TIMEOUT?4:section==THEME?3:1;
 #ifdef WATCH206_MQTT
     if(section==MQ_OPEN){mq_render();return;}
 #endif
-    ui_header(title[count==7?5:count==4?2:count==3?3:section-SET_WIFI]);
+    ui_header(count==4?"自动息屏":title[count==7?5:count==3?3:section-SET_WIFI]);
 #ifdef WATCH206_WIRELESS
     if(count==1){wireless_details(section-SET_WIFI);return;}
 #endif

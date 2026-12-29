@@ -31,6 +31,8 @@ static void step(void);
 static unsigned wait_ms(void);
 
 #ifdef ESP_PLATFORM
+#include "battery_monitor.h"
+#include "transfer.h"
 #include "esp.inc"
 #elif defined(WATCH206_HOST_POSIX)
 #include "posix_test.inc"
@@ -62,7 +64,46 @@ bool music_path(unsigned generation,unsigned i,char out[MUSIC_PATH]){
     return ok;
 }
 #ifdef ESP_PLATFORM
-static atomic_bool handed_off,handoff_queued;
+static atomic_bool handed_off,handoff_queued,monitor_music_busy;
+static atomic_int monitor_result;
+static char monitor_csv[BAT_CSV_CAP];
+bool battery_tf_busy(void){return transfer_active() || atomic_load(&monitor_music_busy);}
+bat_tf_state battery_tf_result(void){return atomic_load(&monitor_result);}
+bool battery_tf_request(const char *csv){
+    if(battery_tf_busy() || atomic_load(&monitor_result)==BAT_TF_PENDING)return false;
+    size_t n=strlen(csv);if(n>=sizeof monitor_csv)return false;
+    memcpy(monitor_csv,csv,n+1);atomic_store(&monitor_result,BAT_TF_PENDING);
+    // Invalidate stale handoff acknowledgement before the transfer thread can claim TF.
+    atomic_store(&handed_off,false);
+    if(!submit((command){.op=MUSIC_BATTERY})){atomic_store(&monitor_result,BAT_TF_ERROR);return false;}
+    return true;
+}
+static void monitor_write(void){
+    bat_tf_state result=BAT_TF_BUSY;
+    if(!transfer_active() && !visible && !mounted && !stream && !media_pending()){
+        result=BAT_TF_ERROR;
+        if(hold_io(true)){
+            if(!mount_media())result=BAT_TF_NO_CARD;
+            else {
+                static const char header[]="utc_ms,uptime_ms,percent,mV,state,screen_on_ms,screen_off_ms,aod_ms,light_sleep_ms,screen_wakes,wifi_ms,ble_ms\n";
+                FILE *csv=fopen(ROOT_DIR "/watch206-battery.csv","ab+");
+                if(csv){
+                    bool ok=fseek(csv,0,SEEK_END)==0;
+                    long bytes=ok?ftell(csv):-1;
+                    ok=ok && bytes>=0 && bytes<8L*1024*1024;
+                    if(ok && !bytes)ok=fwrite(header,1,sizeof header-1,csv)==sizeof header-1;
+                    size_t n=strlen(monitor_csv);
+                    if(ok && n)ok=fwrite(monitor_csv,1,n,csv)==n;
+                    if(fclose(csv))ok=false;
+                    if(ok)result=BAT_TF_READY;
+                }
+                eject_media();
+            }
+            hold_io(false);
+        }
+    }
+    atomic_store(&monitor_result,result);
+}
 bool music_release_card(void){
     if(!inbox || atomic_load(&handed_off))return true;
     if(!atomic_exchange(&handoff_queued,true) && !submit((command){.op=MUSIC_HANDOFF}))
@@ -72,10 +113,14 @@ bool music_release_card(void){
 #endif
 bool music_send(music_op op,unsigned index){
 #ifdef ESP_PLATFORM
-    if(op==MUSIC_ENTER)atomic_store(&handed_off,false);
+    if(op==MUSIC_ENTER){atomic_store(&handed_off,false);atomic_store(&monitor_music_busy,true); }
 #endif
     if(op==MUSIC_SEEK || op==MUSIC_SAVE || op==MUSIC_FROM_LIST)return false;
-    return submit((command){op,index,music_snapshot().generation,0});
+    bool ok=submit((command){op,index,music_snapshot().generation,0});
+#ifdef ESP_PLATFORM
+    if(op==MUSIC_ENTER && !ok)atomic_store(&monitor_music_busy,false);
+#endif
+    return ok;
 }
 bool music_select(unsigned generation,unsigned index){
     return submit((command){MUSIC_SELECT,index,generation,0});
@@ -246,12 +291,16 @@ static void finish_step(void){
     if(!visible && mounted && !stream && !media_pending())discard(MUSIC_IDLE);
     if(!info.seeking && info.state!=MUSIC_PLAYING && !media_pending())hold_io(false);
     publish();
+#ifdef ESP_PLATFORM
+    atomic_store(&monitor_music_busy,visible || mounted || stream || media_pending());
+#endif
 }
 static void handle(command c){
 #ifdef ESP_PLATFORM
+    if(c.op==MUSIC_BATTERY){monitor_write();return;}
     if(c.op==MUSIC_HANDOFF){
         visible=false;discard(MUSIC_IDLE);hold_io(false);
-        atomic_store(&handed_off,true);atomic_store(&handoff_queued,false);return;
+        atomic_store(&monitor_music_busy,false);atomic_store(&handed_off,true);atomic_store(&handoff_queued,false);return;
     }
     if(c.op==MUSIC_ENTER)atomic_store(&handed_off,false);
 #endif

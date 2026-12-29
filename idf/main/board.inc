@@ -106,11 +106,19 @@ static void unused_rails_init(void){
     ESP_LOGI(TAG,"S4 unused rail verification: %s",ok?"OK":"FAIL");
 }
 #endif
-static unsigned battery_level(void){
-    uint8_t s,g,p;
-    if(reg_read(pmic,0,&s,1) && (s&8) && reg_read(pmic,0x18,&g,1) && (g&8) &&
-       reg_read(pmic,0xa4,&p,1) && p<=100)return p;
-    return 101;
+static unsigned battery_level(unsigned *mv,bat_state *status){
+    uint8_t s[2],g,p,v[2];
+    *mv=0;*status=BAT_STATE_UNKNOWN;
+    if(!reg_read(pmic,0,s,sizeof s) || !(s[0]&8))return BAT_UNKNOWN;
+    // AXP2101 STATUS1 bit 5 = VBUS good; STATUS2 bits 7:5 indicate flow.
+    // Charging is genuinely read; keep power policy independent of USB state.
+    unsigned flow=s[1]>>5;
+    if(flow==1)*status=BAT_CHARGING;
+    else if(s[0]&32)*status=(s[1]&7)==4?BAT_FULL:BAT_EXTERNAL;
+    else if(flow==2)*status=BAT_DISCHARGE;
+    if(reg_read(pmic,0x34,v,2))*mv=((v[0]&0x3f)<<8)|v[1];
+    if(reg_read(pmic,0x18,&g,1) && (g&8) && reg_read(pmic,0xa4,&p,1) && p<=100)return p;
+    return BAT_UNKNOWN;
 }
 static int bcd(uint8_t x){return (x>>4)*10+(x&15);}
 static bool rtc_load(void){

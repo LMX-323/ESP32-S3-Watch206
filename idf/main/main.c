@@ -2,6 +2,11 @@
 #include "bsp/display.h"
 #include "watch.h"
 #include "power_policy.h"
+#include "battery_monitor.h"
+#ifdef WATCH206_IOS
+#include <stdatomic.h>
+static atomic_uint slept, sleep_ms;
+#endif
 #include "lvgl.h"
 #include "nvs_flash.h"
 #include "nvs.h"
@@ -79,8 +84,18 @@ static void sample_board(void){
     live.hour=civil.tm_hour;live.minute=civil.tm_min;live.second=civil.tm_sec;
     static uint64_t next_power;
     if(mono_ms()>=next_power){
-        live.battery=battery_level();
+        unsigned mv;bat_state state;
+        live.battery=battery_level(&mv,&state);
+        unsigned radios=battery_radio_flags();
+        battery_monitor_sample(mono_ms(),wall,live.battery,mv,state,radios&1,radios&2,
+#ifdef WATCH206_IOS
+                               true,atomic_load(&sleep_ms)
+#else
+                               false,0
+#endif
+        );
         next_power=mono_ms()+30000;
+        if(clock_timer)battery_panel_refresh();
     }
 }
 static void sample(lv_timer_t *timer){
@@ -99,7 +114,6 @@ static void checkpoint(lv_timer_t *timer){
 #include <stdatomic.h>
 static esp_pm_lock_handle_t screen_lock;
 static bool screen_held;
-static atomic_uint slept, sleep_ms;
 static atomic_bool network_saving;
 static esp_err_t IRAM_ATTR slept_cb(int64_t us,void *arg){
     if(us>0){atomic_fetch_add(&slept,1);atomic_fetch_add(&sleep_ms,(uint32_t)us/1000);}
@@ -234,6 +248,7 @@ void app_main(void){
 #endif
     svc_bind((svc_platform){mono_ms,wall_ms,load,save,NULL});
     svc_bind_local(civil_ms);
+    battery_monitor_init();
 #ifdef WATCH206_DAILY
     daily_start();
 #endif

@@ -428,6 +428,7 @@ bool settings_back(void){
 #ifdef WATCH206_WIRELESS
     if(selected_ap[0]){selected_ap[0]=0;watch_show(SETTINGS);return true;}
 #endif
+    if(section==TIMEOUT && battery_timeout_open){battery_timeout_open=false;section=BAT_SETTINGS;watch_show(SETTINGS);return true;}
     section=0;
     if(origin==SETTINGS)pop_detail();else watch_show(origin);
     return true;
@@ -482,6 +483,14 @@ void shell_command(int action){
     case LOWER_WRIST:lower_enabled=!lower_enabled;break;
 #endif
     case SAVE_POWER:opt.saver=!opt.saver;system_input();break;
+    case BAT_TIMEOUT:battery_timeout_open=true;section=TIMEOUT;watch_show(SETTINGS);return;
+    case BAT_MONITOR:battery_monitor_enable(!battery_monitor_requested(),svc_mono_ms());watch_show(SETTINGS);return;
+    case BAT_INTERVAL:battery_monitor_cycle_interval();watch_show(SETTINGS);return;
+    case BAT_AOD:{uint8_t v=!power_aod_enabled();power_aod(v);svc_write(29,&v,1);watch_show(SETTINGS);return;}
+    case BAT_SETTINGS:
+        battery_timeout_open=false;origin=watch_current();section=action;
+        if(origin==SETTINGS)push_detail(SETTINGS);else watch_show(SETTINGS);
+        return;
     case SET_WIFI:case SET_BT:case TIMEOUT:case THEME:case MANAGE:
         origin=watch_current();section=action;
         if(origin==SETTINGS)push_detail(SETTINGS);else watch_show(SETTINGS);
