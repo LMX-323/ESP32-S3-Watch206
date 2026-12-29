@@ -322,6 +322,9 @@ void glyph_strokes(lv_layer_t *l,int x,int y,int id,unsigned col){
             R(7,310,50,3);if(system_volume()>50)R(13,310,50,3);
         }else{L(5,-4,13,4);L(5,4,13,-4);}
         break;
+    case TRANSFER:
+        L(-7,13,-7,-13);L(-14,-6,-7,-13);L(-7,-13,0,-6);
+        L(7,-13,7,13);L(0,6,7,13);L(7,13,14,6);break;
     case MUSIC:
         L(-6,8,-6,-9);L(-6,-9,11,-13);L(-6,-6,11,-10);L(11,-12,11,5);
         stroke(l,x-11,y+10,x-8,y+9,7,col);stroke(l,x+6,y+7,x+9,y+6,7,col);break;

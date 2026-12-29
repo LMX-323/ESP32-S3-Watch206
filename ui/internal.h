@@ -2,6 +2,7 @@
 #include "watch.h"
 #ifdef WATCH206_MUSIC
 #include "music_view.h"
+#include "transfer.h"
 #endif
 #include "bridge.h"
 void watch_bridge_changed(void);
@@ -16,6 +17,7 @@ bool mq_back(void);
 #include <stdio.h>
 #include <string.h>
 #ifdef WATCH206_MUSIC
+LV_FONT_DECLARE(flow_21)
 LV_FONT_DECLARE(music_21)
 #endif
 bool launcher_begin(void);

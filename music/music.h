@@ -12,7 +12,7 @@ typedef enum {
 typedef enum {
     MUSIC_ENTER, MUSIC_LEAVE, MUSIC_REFRESH, MUSIC_SELECT, MUSIC_TOGGLE,
     MUSIC_PREV, MUSIC_NEXT, MUSIC_REPEAT,
-    MUSIC_STOP, MUSIC_INTERRUPT, MUSIC_SEEK, MUSIC_FROM_LIST, MUSIC_SAVE, MUSIC_ART
+    MUSIC_STOP, MUSIC_INTERRUPT, MUSIC_SEEK, MUSIC_FROM_LIST, MUSIC_SAVE, MUSIC_ART, MUSIC_HANDOFF
 } music_op;
 typedef struct {
     char name[MUSIC_NAME];
@@ -31,6 +31,7 @@ typedef struct {
 
 #ifdef ESP_PLATFORM
 // MCP2 capture task acquires exclusive ownership before touching audio_hw.
+bool music_release_card(void);
 bool music_voice_acquire(void);
 void music_voice_release(void);
 #endif

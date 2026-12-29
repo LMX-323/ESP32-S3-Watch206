@@ -83,6 +83,18 @@ int main(void){
     model.second=1;watch_update(&model);assert(data.quota==68 && find_label(root,"68%"));
     click(BACK);assert(watch_current()==LAUNCHER);
     touch(204,373,true);touch(204,295,true);touch(204,194,true);touch(204,187,false);pump();pump();
+    tap_text("无线传输");assert(watch_current()==TRANSFER);
+    tap_text("局域网");assert(transfer_active() && find_label(root,"结束传输"));
+    tap_text("结束传输");assert(!transfer_active());
+    tap_text("手表热点");assert(transfer_active() && find_label(root,"手表热点  Watch206-Flow"));
+    watch_sleep(true);pump();watch_sleep(false);pump();
+    assert(transfer_active());click(LAUNCHER);
+    if(!grid_y){touch(204,373,true);touch(204,220,true);touch(204,188,false);pump();pump();}
+    assert(watch_current()==LAUNCHER && grid_y>0);
+    tap_text("无线传输");assert(watch_current()==TRANSFER);
+    tap_text("结束传输");assert(!transfer_active());
+    swipe_back();assert(watch_current()==LAUNCHER);
+    printf("PASS transfer launcher, LAN, hotspot, sleep and exit\n");
     tap_text("设置");snap("local/mq-settings.raw");
     tap_text("数据同步");assert(section==MQ_OPEN);
     tap_text("关闭同步");wireless_take(&r);assert(r.mq.change && r.mq.mode==MQ_OFF);

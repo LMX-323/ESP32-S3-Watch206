@@ -297,6 +297,7 @@ static void energy_update(unsigned changed){
 }
 const app registry[PAGE_COUNT]={
 #ifdef WATCH206_MUSIC
+    [TRANSFER] = {"无线传输",SKY,0,transfer_create,NULL,NULL,transfer_destroy,true},
     [MUSIC] = {"音乐",TEAL,0,music_create,NULL,NULL,music_destroy,true},
 #endif
     [STOPWATCH] = {"秒表",TEAL,0,chrono_create,NULL,NULL,chrono_destroy,true},

@@ -322,6 +322,9 @@ static bool resume_home(void){
 }
 static void mount_page(watch_page page,lv_obj_t *prepared,bool applying){
     if(active && alert_active())return;
+#ifdef WATCH206_MUSIC
+    if(page==MUSIC && transfer_active())page=TRANSFER;
+#endif
     if(asleep || (unsigned)page>=PAGE_COUNT || !registry[page].create)return;
     if(returning && page==HOME && drag.offset && resume_home()){
         returning=false;
@@ -530,6 +533,7 @@ static void dispatch(void *unused){
     if(action<0||asleep)return;
     if(alert_active() && action!=ALERT_OK && action!=ALERT_END)return;
 #ifdef WATCH206_MUSIC
+    if(current==TRANSFER && action>=WF_LAN && action<=WF_STOP){transfer_action(action);return;}
     if(current==MUSIC && action>=MUSIC_ACTION && action<MUSIC_ACTION_END){music_action(action);return;}
 #endif
     if(action>=200 && action<240)chrono_action(action);

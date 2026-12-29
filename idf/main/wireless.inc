@@ -184,6 +184,9 @@ static void wireless_station(void){
 #ifdef WATCH206_IOS
 static void lan_poll(bool toggle);
 #endif
+#ifdef WATCH206_MUSIC
+#include "../../transfer/radio.inc"
+#endif
 static void wireless_poll(void){
     wireless_request r;
     if(!lvgl_port_lock(20))return;
@@ -196,6 +199,9 @@ static void wireless_poll(void){
         mbedtls_platform_zeroize(&p,sizeof p);
         profile_checked=true;
     }
+#ifdef WATCH206_MUSIC
+    wf_poll(&r);
+#endif
     if(r.op==NET_FORGET && links.wifi==NET_OFF){
         wifi_profile empty={0};
         if(save(STORE_WIFI,&empty,sizeof empty))links.remembered=false;
@@ -207,6 +213,10 @@ static void wireless_poll(void){
         if(!wireless_search())wireless_stop(NET_ERROR);
     }else if(r.op==NET_CONNECT && standalone && !wireless_connect(&r))wireless_stop(NET_FAILED);
     mbedtls_platform_zeroize(r.password,sizeof r.password);
+#ifdef WATCH206_MUSIC
+    if(wf_ap_driver)links.wifi=NET_AP;
+    else
+#endif
     if(wifi_init)links.wifi=NET_AP;
     else if(links.wifi==NET_AP)links.wifi=NET_OFF;
     if(links.wifi==NET_SCAN){

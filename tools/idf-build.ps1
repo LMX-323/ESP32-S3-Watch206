@@ -65,7 +65,7 @@ try{
             $cfg+=$ios
         }
         if($Music){
-            $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_(FATFS_LFN_|FATFS_MAX_LFN|FATFS_API_ENCODING_|BSP_SD_FORMAT_ON_MOUNT_FAIL)'}
+            $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_(LV_USE_QRCODE|LWIP_TCP_WND_DEFAULT|LWIP_TCP_SND_BUF_DEFAULT|TCP_WND_DEFAULT|TCP_SND_BUF_DEFAULT|FATFS_LFN_|FATFS_MAX_LFN|FATFS_API_ENCODING_|BSP_SD_FORMAT_ON_MOUNT_FAIL)'}
             $cfg+=Get-Content "$root/idf/sdkconfig.music"
         }
         $cfg | Set-Content $config -Encoding ascii

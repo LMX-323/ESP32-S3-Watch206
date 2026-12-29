@@ -53,6 +53,9 @@ static const char *radio_text(int i){
     static const char *const ble[]={"已关闭","启动中","可连接","已连接","启动失败"};
     if(!i && (radios.wifi==NET_FAILED || radios.wifi==NET_ERROR))return wifi[radios.wifi];
     if(!enabled(i))return wifi[0];
+#ifdef WATCH206_MUSIC
+    if(!i && radios.wifi==NET_AP && transfer_active())return "Watch206-Flow";
+#endif
     if(i){
 #ifdef WATCH206_IOS
         if(radios.ble==BLE_LINK){
@@ -246,6 +249,9 @@ static void wireless_details(int i){
         }
     }else if(radios.wifi==NET_UP || radios.wifi==NET_AP || radios.wifi==NET_JOIN){
         label(root,0,radios.wifi==NET_UP?174:211,W,&wrist_21,SKY,radios.wifi==NET_UP?radios.ip:
+#ifdef WATCH206_MUSIC
+              radios.wifi==NET_AP && transfer_active()?"Watch206-Flow":
+#endif
               radios.wifi==NET_AP?"Watch206-B14":"正在获取网络地址");
         if(radios.wifi==NET_UP){
 #ifdef WATCH206_IOS

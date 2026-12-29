@@ -17,11 +17,14 @@ idf_component_register(
          "${UI}/metric_17.c" "${UI}/metric_28.c" "${UI}/metric_31.c" "${UI}/watch_17.c" "${UI}/watch_22.c" "${UI}/watch_34.c" "${UI}/watch_82.c"
          "${UI}/dial_48.c" "${UI}/dial_102.c" "${UI}/dial_126.c" "${UI}/dial_150.c"
          "${UI}/card_18.c" "${UI}/card_20.c" "${UI}/card_21.c"
-    PRIV_REQUIRES ${MCP_LIBS} sdmmc bt esp_pm esp_wifi esp_netif esp_event esp_driver_usb_serial_jtag lwip nvs_flash esp_timer esp_driver_i2c esp_app_format espressif__esp_lcd_touch espressif__esp_lvgl_port
+    PRIV_REQUIRES ${MCP_LIBS} fatfs sdmmc bt esp_pm esp_wifi esp_netif esp_event esp_driver_usb_serial_jtag lwip nvs_flash esp_timer esp_driver_i2c esp_app_format espressif__esp_lcd_touch espressif__esp_lvgl_port
     INCLUDE_DIRS "." "${UI}")
 if(WATCH206_MUSIC)
+    set(FLOW_DIR "${CMAKE_CURRENT_LIST_DIR}/../../transfer")
+    target_sources(${COMPONENT_LIB} PRIVATE "${FLOW_DIR}/http.c" "${FLOW_DIR}/storage.c")
+    target_add_binary_data(${COMPONENT_LIB} "${FLOW_DIR}/index.html" BINARY)
     set(MUSIC_DIR "${CMAKE_CURRENT_LIST_DIR}/../../music")
-    target_sources(${COMPONENT_LIB} PRIVATE "${MUSIC_DIR}/player.c" "${MUSIC_DIR}/decode.c"
+    target_sources(${COMPONENT_LIB} PRIVATE "${MUSIC_DIR}/transfer.c" "${MUSIC_DIR}/flow_21.c" "${MUSIC_DIR}/player.c" "${MUSIC_DIR}/decode.c"
         "${MUSIC_DIR}/cover.c" "${MUSIC_DIR}/view.c" "${MUSIC_DIR}/music_21.c")
     target_include_directories(${COMPONENT_LIB} PRIVATE "${MUSIC_DIR}")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE WATCH206_MUSIC=1)

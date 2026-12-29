@@ -61,7 +61,19 @@ bool music_path(unsigned generation,unsigned i,char out[MUSIC_PATH]){
     if(!ok)out[0]=0;
     return ok;
 }
+#ifdef ESP_PLATFORM
+static atomic_bool handed_off,handoff_queued;
+bool music_release_card(void){
+    if(!inbox || atomic_load(&handed_off))return true;
+    if(!atomic_exchange(&handoff_queued,true) && !submit((command){.op=MUSIC_HANDOFF}))
+        atomic_store(&handoff_queued,false);
+    return false;
+}
+#endif
 bool music_send(music_op op,unsigned index){
+#ifdef ESP_PLATFORM
+    if(op==MUSIC_ENTER)atomic_store(&handed_off,false);
+#endif
     if(op==MUSIC_SEEK || op==MUSIC_SAVE || op==MUSIC_FROM_LIST)return false;
     return submit((command){op,index,music_snapshot().generation,0});
 }
@@ -236,6 +248,13 @@ static void finish_step(void){
     publish();
 }
 static void handle(command c){
+#ifdef ESP_PLATFORM
+    if(c.op==MUSIC_HANDOFF){
+        visible=false;discard(MUSIC_IDLE);hold_io(false);
+        atomic_store(&handed_off,true);atomic_store(&handoff_queued,false);return;
+    }
+    if(c.op==MUSIC_ENTER)atomic_store(&handed_off,false);
+#endif
     if(!hold_io(true)){
         if(c.op==MUSIC_SAVE)atomic_store(&reserved,false);
         discard(MUSIC_NO_MEMORY);return;

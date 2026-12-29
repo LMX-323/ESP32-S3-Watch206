@@ -8,8 +8,8 @@ static deck_prefs deck={1,15,1,
 static int section,origin,scroll_y;
 #ifdef WATCH206_MUSIC
 // Keep the 19-byte B16 deck intact for old builds. Store only the insertion point.
-enum { STORE_MUSIC_POSITION=21, GRID_COUNT=10 };
-static uint8_t music_position=4;
+enum { STORE_MUSIC_POSITION=21, STORE_FLOW_POSITION=24, GRID_COUNT=11 };
+static uint8_t music_position=4,flow_position=9;
 static uint8_t grid_order[GRID_COUNT];
 #else
 enum { GRID_COUNT=9 };
@@ -28,8 +28,10 @@ static status_bar live_status,preview_status;
 static void load_deck(void){
 #ifdef WATCH206_MUSIC
     uint8_t pos;
-    if(svc_read(STORE_MUSIC_POSITION,&pos,sizeof pos)==sizeof pos && pos<GRID_COUNT)
+    if(svc_read(STORE_MUSIC_POSITION,&pos,sizeof pos)==sizeof pos && pos<GRID_COUNT-1)
         music_position=pos;
+    if(svc_read(STORE_FLOW_POSITION,&pos,sizeof pos)==sizeof pos && pos<GRID_COUNT)
+        flow_position=pos;
 #endif
     deck_prefs p;
     if(svc_read(STORE_DECK,&p,sizeof p)!=sizeof p || p.version!=1 || p.wifi>1 || p.mask>127)return;
@@ -601,9 +603,13 @@ static void commit_order(void){
 #ifdef WATCH206_MUSIC
     if(view.grid){
         for(int i=0,j=0;i<GRID_COUNT;i++){
-            if(grid_order[i]!=MUSIC)deck.grid[j++]=grid_order[i];
-            else if(i!=music_position){
-                music_position=i;
+            if(grid_order[i]==TRANSFER){
+                if(flow_position!=i){
+                    flow_position=i;svc_write(STORE_FLOW_POSITION,&flow_position,1);
+                }
+            }else if(grid_order[i]!=MUSIC)deck.grid[j++]=grid_order[i];
+            else if(j!=music_position){
+                music_position=j;
                 svc_write(STORE_MUSIC_POSITION,&music_position,sizeof music_position);
             }
         }
@@ -624,7 +630,7 @@ static void build_deck(lv_obj_t *parent,bool grid){
 #ifdef WATCH206_MUSIC
     if(view.grid){
         for(int i=0,j=0;i<GRID_COUNT;i++)
-            grid_order[i]=i==music_position?MUSIC:deck.grid[j++];
+            grid_order[i]=i==flow_position?TRANSFER:(i-(i>flow_position)==music_position?MUSIC:deck.grid[j++]);
     }
 #endif
     lv_obj_add_flag(view.list,LV_OBJ_FLAG_EVENT_BUBBLE|LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
@@ -672,6 +678,7 @@ static void build_deck(lv_obj_t *parent,bool grid){
             const lv_font_t *font=&card_20;
 #ifdef WATCH206_MUSIC
             if(id==MUSIC)font=&music_21;
+            if(id==TRANSFER)font=&flow_21;
 #endif
             label(p,GRID_INSET,89,116-2*GRID_INSET,font,WHITE,a->name);
         }else{
