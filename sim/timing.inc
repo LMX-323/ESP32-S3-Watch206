@@ -11,7 +11,7 @@ enum { DMA_ROWS=38, FRAME_CAP=2048, WINDOW_FRAMES=120, SLOW_US=33333,
 typedef struct {
     uint64_t end;
     unsigned scene, page, interval, cost, draw_us, bus_us, pixels, chunks, tasks;
-    unsigned scene_us, large_px;
+    unsigned scene_us, large_px, reused_px, stored_px, cleared_px;
     int x, y, root_x, root_y, pressed;
 } frame_sample;
 typedef struct {
@@ -19,7 +19,7 @@ typedef struct {
     double fps;
 } frame_stats;
 static struct {
-    bool enabled, bench, fitted;
+    bool enabled, bench, fitted, measuring_work;
     unsigned mhz, cpu_scale, setup_us, scene;
     unsigned task_ns, large_px_ns, billed_tasks, billed_large_px;
     uint64_t virtual_us, start, submit, bus_done, cycles, origin, previous, gesture_start;
@@ -91,16 +91,18 @@ static frame_stats statistics(unsigned first){
 }
 static void csv_header(FILE *out){
     fputs("scene,page,end_us,interval_us,frame_us,draw_us,qspi_us,pixels,chunks,tasks,"
-          "mhz,cpu_permille,setup_us,scene_us,x,y,pressed,root_x,root_y,large_px,task_ns,large_px_ns\n",out);
+          "mhz,cpu_permille,setup_us,scene_us,x,y,pressed,root_x,root_y,large_px,task_ns,large_px_ns,"
+          "reused_px,stored_px,cleared_px\n",out);
 }
 static void csv_frames(FILE *out,unsigned first){
     if(perf.count-first>FRAME_CAP)first=perf.count-FRAME_CAP;
     for(unsigned i=first;i<perf.count;i++){
         frame_sample f=perf.log[i%FRAME_CAP];
-        fprintf(out,"%u,%u,%llu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%u,%u,%u\n",
+        fprintf(out,"%u,%u,%llu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u\n",
             f.scene,f.page,(unsigned long long)f.end,f.interval,f.cost,f.draw_us,f.bus_us,
             f.pixels,f.chunks,f.tasks,perf.mhz,perf.cpu_scale,perf.setup_us,
-            f.scene_us,f.x,f.y,f.pressed,f.root_x,f.root_y,f.large_px,perf.task_ns,perf.large_px_ns);
+            f.scene_us,f.x,f.y,f.pressed,f.root_x,f.root_y,f.large_px,perf.task_ns,perf.large_px_ns,
+            f.reused_px,f.stored_px,f.cleared_px);
     }
 }
 static void align_dirty(lv_event_t *e){
@@ -111,6 +113,15 @@ static void align_dirty(lv_event_t *e){
 }
 
 static int32_t (*sw_evaluate)(lv_draw_unit_t *,lv_draw_task_t *);
+void sim_raster_work(unsigned cached,unsigned stored,unsigned cleared){
+    if(!perf.enabled && !perf.measuring_work)return;
+    perf.frame.reused_px+=cached;
+    perf.frame.stored_px+=stored;
+    perf.frame.cleared_px+=cleared;
+    // PSRAM reads/writes bypass the SW draw unit. Bill these separately
+    // instead of modelling the copies as free. These weights are estimates.
+    perf.cycles+=8ull*(cached+stored)+2ull*cleared;
+}
 static int32_t count_draw(lv_draw_unit_t *unit,lv_draw_task_t *t){
     // Starting estimates in cycles, not measurements. Clip before charging:
     // the same object can be visited repeatedly in separate DMA strips.

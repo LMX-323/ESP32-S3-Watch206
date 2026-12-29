@@ -25,6 +25,15 @@ void launcher_scroll(int dy,bool release,int speed);
 void launcher_cancel(void);
 unsigned launcher_color(watch_page page);
 void deck_entrance(int progress);
+// A snapped launcher has at most three rows of three native-size sprites.
+enum { SLIDE_TILES=9, SLIDE_TILE_WIDTH=84, SLIDE_TILE_HEIGHT=128 };
+typedef struct {
+    lv_obj_t *obj;
+    lv_area_t ink;
+    int pad,app;
+    uint32_t tint;
+} slide_tile;
+int deck_slide_tiles(lv_area_t *viewport,slide_tile *tiles);
 enum { CARD_LEAD=20 };
 void deck_lead(int y);
 void deck_follow(int distance);

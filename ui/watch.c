@@ -23,8 +23,8 @@ static struct {
     bool queued,launch;
 } origin;
 static watch_page parent_page[PAGE_COUNT];
-// The one home already in the two-entry history can retain its bindings.
-// No extra page, background timer or full-screen snapshot.
+// The parked home still owns its bindings. The optional slide cache has
+// no timers or subscriptions of its own.
 static struct {
     bool valid;
     unsigned interests,changed,options,arrival,unread;
@@ -225,6 +225,7 @@ static void glide(void *obj,lv_anim_exec_xcb_t cb,int start,int target,int veloc
     int tangent=LV_CLAMP(-limit,velocity*motion_duration(ms)/1000,limit);
     animate_from(obj,cb,start,target,distance?ms:1,tangent,done);
 }
+#include "slide_cache.inc"
 #include "slide_damage.inc"
 enum { EDGE_LIGHT=12 };
 static void edge_light(lv_event_t *e){
@@ -281,6 +282,7 @@ static void unmount(void){
     if(drag.tracking)drag.cancelled=true;
     drag.tracking=false;
     stop_motion();
+    raster_leave();
     pending=-1;
     if(!active)return;
     if(active->hide)active->hide();
@@ -740,6 +742,9 @@ static lv_obj_t *new_page(void){
     lv_obj_remove_flag(page,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(page,C(0x000000),0);
     lv_obj_set_style_bg_opa(page,LV_OPA_COVER,0);
+#ifdef SLIDE_CACHE
+    lv_obj_add_event_cb(page,raster_draw,LV_EVENT_DRAW_MAIN|LV_EVENT_PREPROCESS,NULL);
+#endif
     lv_obj_add_event_cb(page,edge_light,LV_EVENT_DRAW_POST,NULL);
     lv_obj_add_event_cb(page,gestures,LV_EVENT_PRESSED,NULL);
     lv_obj_add_event_cb(page,gestures,LV_EVENT_PRESSING,NULL);
@@ -754,6 +759,7 @@ void watch_init(const watch_data *d){
     lv_obj_set_style_bg_color(lv_screen_active(),C(0),0);
     lv_obj_remove_flag(lv_screen_active(),LV_OBJ_FLAG_SCROLLABLE);
     root=new_page();
+    raster_init();
     alarm=lv_timer_create(deadline,1000,NULL);
     lv_indev_t *dev=lv_indev_get_next(NULL);if(dev)lv_indev_set_long_press_time(dev,500);
     shell_init();

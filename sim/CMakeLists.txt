@@ -28,7 +28,11 @@ add_executable(Watch206 WIN32 desktop.c icons.c dusk_test.c ${UI} ${MUSIC} ../mc
     ${MOTION}/daily.c ${MOTION}/aos_step_detect.c ${MOTION}/gesture_font.c)
 target_include_directories(Watch206 PRIVATE ../ui ../music ${MOTION})
 target_compile_definitions(Watch206 PRIVATE WATCH206_DAILY=1 WATCH206_WIRELESS=1
-    WATCH206_IOS=1 WATCH206_MUSIC=1 WATCH206_MQTT=1 WATCH206_SMOOTH=1)
+    WATCH206_IOS=1 WATCH206_MUSIC=1 WATCH206_MQTT=1 WATCH206_SMOOTH=1 WATCH206_SIM_STATS=1)
+option(WATCH206_COMPOSITOR "Reuse RGB565 strips while sliding" ON)
+if(NOT WATCH206_COMPOSITOR)
+    target_compile_definitions(Watch206 PRIVATE WATCH206_DISABLE_COMPOSITOR=1)
+endif()
 target_link_libraries(Watch206 PRIVATE lvgl gdi32 user32)
 # The original mono fixture predates Music's scrollable launcher and extra settings.
 add_executable(Watch206Legacy WIN32 EXCLUDE_FROM_ALL desktop.c ${UI})

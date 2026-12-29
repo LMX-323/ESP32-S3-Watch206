@@ -19,6 +19,12 @@ idf_component_register(
          "${UI}/card_18.c" "${UI}/card_20.c" "${UI}/card_21.c"
     PRIV_REQUIRES ${MCP_LIBS} fatfs sdmmc bt esp_pm esp_wifi esp_netif esp_event esp_driver_usb_serial_jtag lwip nvs_flash esp_timer esp_driver_i2c esp_app_format espressif__esp_lcd_touch espressif__esp_lvgl_port
     INCLUDE_DIRS "." "${UI}")
+# The SDK hides paths under idf/. Also cover sibling sources such as the
+# decoder headers whose assertions otherwise embed the build machine's path.
+if(CONFIG_COMPILER_HIDE_PATHS_MACROS)
+    get_filename_component(WATCH206_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+    target_compile_options(${COMPONENT_LIB} PRIVATE "-fmacro-prefix-map=${WATCH206_ROOT}/=")
+endif()
 if(WATCH206_MUSIC)
     set(FLOW_DIR "${CMAKE_CURRENT_LIST_DIR}/../../transfer")
     target_sources(${COMPONENT_LIB} PRIVATE "${FLOW_DIR}/http.c" "${FLOW_DIR}/storage.c")
@@ -50,6 +56,10 @@ if(WATCH206_IOS)
 endif()
 if(WATCH206_SMOOTH)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE WATCH206_SMOOTH=1)
+endif()
+option(WATCH206_COMPOSITOR "Reuse RGB565 strips while sliding" ON)
+if(NOT WATCH206_COMPOSITOR)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE WATCH206_DISABLE_COMPOSITOR=1)
 endif()
 if(WATCH206_FRAME_TEST)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE WATCH206_FRAME_TEST=1)
