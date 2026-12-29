@@ -3,6 +3,8 @@ import subprocess
 import os, tempfile
 os.chdir(Path(__file__).resolve().parents[1])
 DEPS = Path(os.getenv("WATCH206_DEPS", Path.cwd()/"local")).resolve()
+Path('local').mkdir(exist_ok=True)
+CC = os.getenv("WATCH206_TEST_CC", str(DEPS/'llvm-mingw-20250613-ucrt-x86_64/bin/clang.exe'))
 tmp=tempfile.TemporaryDirectory(dir='local')
 root=Path(tmp.name)
 src=Path('ui/notices.c').read_text(encoding='utf8')
@@ -19,8 +21,10 @@ struct {bool bt;} opt={true};
 unsigned sent;
 void ios_dismiss(uint32_t t){sent=t;}
 void shell_notices_changed(bool a){}
+size_t svc_read(unsigned key, void *dst,size_t cap){return 0;}
+bool svc_write(unsigned key,const void *src,size_t n){return true;}
 void copy_text(char*d,size_t n,const char*s,bool b){}
-"""+src[src.index('static notice items'):src.index('// Decode bounded')]+src[src.index('bool phone_receive'):]+ui[ui.index('static void user_delete'):ui.index('static unsigned expanded')]+r"""
+"""+src[src.index('enum { STORE_NOTIFICATION_POLICY'):src.index('// Decode bounded')]+src[src.index('bool phone_receive'):]+ui[ui.index('static void user_delete'):ui.index('static unsigned expanded')]+r"""
 int main(void){
  ios_stream s; ios_event e; uint8_t cmd[13],raw[]={0,16,4,1,1,2,3,4};
  assert(ios_decode(raw,8,&e)&&ios_request(&s,e,cmd)==13&&cmd[12]==7);
@@ -45,7 +49,7 @@ int main(void){
 }
 """
 (root/'test.c').write_text(code,encoding='utf8')
-subprocess.run([DEPS/'llvm-mingw-20250613-ucrt-x86_64/bin/clang.exe','-Iui','-Iidf/main',str(root/'test.c'),'-o',str(root/'test.exe')],check=True)
+subprocess.run([CC,'-Iui','-Iidf/main',str(root/'test.c'),'-o',str(root/'test.exe')],check=True)
 subprocess.run([str(root/'test.exe')],check=True)
 client=Path('idf/main/ios_client.inc').read_text(encoding='utf8')
 code2=r"""
@@ -80,5 +84,5 @@ int main(void){
 }
 """
 (root/'host.c').write_text(code2,encoding='utf8')
-subprocess.run([DEPS/'llvm-mingw-20250613-ucrt-x86_64/bin/clang.exe','-Iui','-Iidf/main',str(root/'host.c'),'-o',str(root/'host.exe')],check=True)
+subprocess.run([CC,'-Iui','-Iidf/main',str(root/'host.c'),'-o',str(root/'host.exe')],check=True)
 subprocess.run([str(root/'host.exe')],check=True)

@@ -15,3 +15,5 @@ PreExisting 历史通知静默同步，不作为新的未读事件。DND、通�
 纯 C 测试：`cc -Iui tools/test_notification_policy.c -o /tmp/test-notification && /tmp/test-notification`。
 UI 测试可用 `tools/quick-ui.ps1` 同样的编译参数，将 `tools/test_quick_ui.c`
 替换为 `tools/test_notification_ui.c`。真机蓝牙、通知权限和显示需刷机验证。
+
+模拟器连接 iPhone 模拟会话后，按 `E` 注入微信通知，按 `N` 注入普通消息。
