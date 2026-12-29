@@ -406,7 +406,7 @@ static void controls(lv_obj_t *parent){
 #ifdef WATCH206_DAILY
 LV_FONT_DECLARE(gesture_font)
 #endif
-enum { BAT_SETTINGS=185,BAT_TIMEOUT=186,BAT_AOD=187,BAT_MONITOR=188,BAT_INTERVAL=189 };
+enum { BAT_SETTINGS=185,BAT_TIMEOUT=186,BAT_AOD=187,BAT_MONITOR=188,BAT_INTERVAL=195 };
 static bool battery_timeout_open;
 static lv_obj_t *battery_card,*battery_track;
 static void battery_data_card(lv_obj_t *card){
