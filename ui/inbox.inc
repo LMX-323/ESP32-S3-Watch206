@@ -332,7 +332,7 @@ static void arrival_changed(bool invalidate){
     if(incoming){
         extern void board_vibrate(void);
         bool due=incoming->kind==NOTICE_TIMER || incoming->kind==NOTICE_ALARM;
-        if(due || (!opt.dnd && !notice_locked() && !alert_active() &&
+        if(due || (incoming->attention && !opt.dnd && !notice_locked() && !alert_active() &&
                    (incoming->kind!=NOTICE_PHONE || opt.bt)))board_vibrate();
     }
 #endif
@@ -356,7 +356,7 @@ static void arrival_changed(bool invalidate){
             new_count++;insert_offset+=ROW_PITCH;
         }
         request(INBOX);
-    }else if(fresh && notice_at(0) && notice_at(0)->kind!=NOTICE_ALARM && notice_at(0)->kind!=NOTICE_TIMER)show_banner(seen);
+    }else if(fresh && notice_at(0) && notice_at(0)->attention && notice_at(0)->kind!=NOTICE_ALARM && notice_at(0)->kind!=NOTICE_TIMER)show_banner(seen);
 }
 void shell_open_summary(unsigned id){
     if(notice_locked())return;
@@ -451,6 +451,11 @@ void shell_command(int action){
         if(section==TIMEOUT)opt.timeout=action-CHOICE;
         else if(section==THEME)opt.theme=action-CHOICE;
         system_input();settings_back();return;
+    }else if(action>=NOTIFY_CHOICE && action<NOTIFY_CHOICE+NOTIFY_GROUPS && section==NOTIFY_SETTINGS){
+        notification_group group=(notification_group)(action-NOTIFY_CHOICE);
+        if(notices_mode_set(group,(notification_mode)((notices_mode(group)+1)%NOTIFY_MODES)))
+            watch_show(SETTINGS);
+        return;
     }else if(action>=ROW_FIRST && action<ROW_FIRST+NOTICE_LIMIT){
         if(notice_locked() || watch_current()!=INBOX)return;
         inbox_row *r=&rows[action-ROW_FIRST];
@@ -482,7 +487,7 @@ void shell_command(int action){
     case LOWER_WRIST:lower_enabled=!lower_enabled;break;
 #endif
     case SAVE_POWER:opt.saver=!opt.saver;system_input();break;
-    case SET_WIFI:case SET_BT:case TIMEOUT:case THEME:case MANAGE:
+    case SET_WIFI:case SET_BT:case TIMEOUT:case THEME:case MANAGE:case NOTIFY_SETTINGS:
         origin=watch_current();section=action;
         if(origin==SETTINGS)push_detail(SETTINGS);else watch_show(SETTINGS);
         return;

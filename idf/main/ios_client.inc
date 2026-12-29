@@ -385,7 +385,7 @@ static int ios_gap(struct ble_gap_event *e){
 
 static const char *ios_source_name(const ios_message *m){
     static const struct {const char *bundle,*name;} apps[]={
-        {"com.tencent.xin","微信"},{"com.tencent.mqq","QQ"},
+        {"com.tencent.xin","微信"},{"com.tencent.mqq","QQ"},{"com.openai.chat","ChatGPT"},
         {"com.apple.MobileSMS","信息"},{"com.apple.mobilephone","电话"},
         {"com.apple.mobilemail","邮件"},{"com.apple.mobilecal","日历"},
         {"net.whatsapp.WhatsApp","WhatsApp"},{"ph.telegra.Telegraph","Telegram"}
@@ -396,7 +396,6 @@ static const char *ios_source_name(const ios_message *m){
         "日历","电子邮件","新闻","健康","商务","位置","娱乐"};
     return category[m->e.category];
 }
-void ios_attention(void);
 // Called only with the LVGL lock. Disconnect purges old sessions even if the
 // same connection handle was immediately reused by the controller.
 static void ios_present(bool enabled,wireless_state *state){
@@ -418,13 +417,12 @@ static void ios_present(bool enabled,wireless_state *state){
         if(!active || m.session!=now || now!=atomic_load(&ios_epoch))continue;
         phone_event event={.session=phone_session(),.uid=m.e.uid,.sequence=++sequence,.dismiss_token=m.token,
             .action=(phone_action)m.e.action,.flags=m.e.flags,.category=m.e.category,
-            .category_count=m.e.count,.title=m.title,.body=m.body,.source=ios_source_name(&m)};
+            .category_count=m.e.count,.app=m.app,.title=m.title,.body=m.body,.source=ios_source_name(&m)};
         if(phone_receive(&event)){
             if(m.e.action==PHONE_REMOVE)atomic_fetch_add(&ios_removed,1);
             atomic_fetch_add(&ios_delivered,1);
             if(m.e.action==PHONE_ADD && !(m.e.flags&4) && watch_asleep())
                 atomic_fetch_add(&ios_sleep_rx,1);
-            if(m.e.action==PHONE_ADD && !(m.e.flags&5))ios_attention();
         }
     }
 }

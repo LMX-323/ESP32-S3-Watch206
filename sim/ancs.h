@@ -9,9 +9,11 @@ static bool ancs_key(unsigned key){
     phone_event e={.session=phone_session(),.category=4,.category_count=1,.action=PHONE_ADD};
     char title[80];
     switch(key){
-    case 'N':
+    case 'E': // WeChat: active by default
+    case 'N': // generic message: quiet by default
         e.uid=++demo_uid;
-        e.sender="林晓";e.source="消息";e.title="晚上一起去散步吗？";
+        e.sender="林晓";e.source=key=='E'?"微信":"消息";
+        e.app=key=='E'?"com.tencent.xin":"com.apple.MobileSMS";e.title="晚上一起去散步吗？";
         e.body="七点在公园门口见，\n沿湖走一圈吧。";
         break;
     case 'Y':
