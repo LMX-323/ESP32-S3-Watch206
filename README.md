@@ -4,8 +4,11 @@
 
 **开发预览（S4.1） / Development preview.** 适配 410 × 502 CO5300 QSPI AMOLED、ESP32-S3、8 MB PSRAM、32 MB Flash。本版本通过云端编译与主机测试，尚未进行 S4.1 真机续航、唤醒和无线稳定性验收。不是微雪官方固件，也不支持其他型号。
 
+当前 main 已整合 WF1 无线传输和 QUICK1 一键测量。firmware 目录下的旧版开发镜像不含这两项更新。完整构建使用下方配置，Windows 也可运行 `./tools/idf-build.ps1 -Music -DmaRows 38`。
+
 ## 特性
 
+- [Windows 配套工具](docs/WINDOWS.md) 含运动调试台、MQTT 桌面端、MCP 配对、语音和微信中转原型。
 - 中文表盘与应用界面、触摸手势、运动计步、RTC、计时与提醒。
 - iPhone ANCS 通知、BLE/Wi-Fi、MQTT 消息接口、MCPWatch 交互。
 - TF 卡 MP3/PCM WAV 播放、封面、歌单管理。
@@ -26,7 +29,7 @@ idf.py -B build-s41 -D IDF_TARGET=esp32s3 -D SDKCONFIG=sdkconfig.s41 \
   -D WATCH206_DMA_ROWS=38 build
 ```
 
-The component manager resolves dependencies from `idf/dependencies.lock`. The supplied effective S4.1 config is the build seed. A fresh clone of this publication has not yet been rebuilt; the original source snapshot compiled successfully. For the existing Windows SDK layout, see `tools/idf-build.ps1`.
+The component manager resolves dependencies from `idf/dependencies.lock`. The supplied effective S4.1 config is the build seed. The integrated WF1 and QUICK1 build was tested on one Watch206. For the existing Windows SDK layout, see `tools/idf-build.ps1`.
 
 ## Flash / 烧录注意
 

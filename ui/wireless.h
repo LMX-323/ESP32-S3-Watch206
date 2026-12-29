@@ -21,8 +21,8 @@ typedef struct {
     ble_phase ble;
 #ifdef WATCH206_IOS
     ios_phase ios;
-    unsigned pin;
-    int lan_state; // -1 unavailable, 0 off, 1 pairing, 2 connected
+    unsigned pin,quick_code;
+    int lan_state; // -1 unavailable, 0 off, 1 pairing, 2 connected, 3 quick pairing
     char lan_code[33];
     bool bonded;
 #endif
@@ -39,7 +39,8 @@ typedef struct {
 #endif
     bool bluetooth;
 #ifdef WATCH206_IOS
-    bool forget,lan_toggle;
+    bool forget,lan_toggle,quick_page;
+    unsigned quick_confirm;
 #endif
     unsigned battery;
 } wireless_request;

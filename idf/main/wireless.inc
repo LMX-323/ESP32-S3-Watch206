@@ -183,6 +183,7 @@ static void wireless_station(void){
 }
 #ifdef WATCH206_IOS
 static void lan_poll(bool toggle);
+static void quick_poll(const wireless_request *r);
 #endif
 #ifdef WATCH206_MUSIC
 #include "../../transfer/radio.inc"
@@ -201,6 +202,7 @@ static void wireless_poll(void){
     }
 #ifdef WATCH206_MUSIC
     wf_poll(&r);
+    if(transfer_active()){r.quick_page=false;r.quick_confirm=0;}
 #endif
     if(r.op==NET_FORGET && links.wifi==NET_OFF){
         wifi_profile empty={0};
@@ -245,6 +247,7 @@ static void wireless_poll(void){
     }
 #ifdef WATCH206_IOS
     lan_poll(r.lan_toggle);
+    quick_poll(&r);
 #ifdef WATCH206_MQTT
     mq_poll(&r,&links,standalone);
 #endif

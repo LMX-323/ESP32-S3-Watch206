@@ -27,3 +27,16 @@ __pycache__/
 
 # Only the explicitly reviewed public development build
 !/firmware/Watch206-S4.1-QSPI40-R38-Saver.bin
+
+# Watch206 desktop apps and private host/device provisioning
+**/private/
+/lab/
+/check-*/
+*.cer
+*.exe
+*.dll
+*.whl
+*.onnx
+**/session.json
+**/config.toml.before
+/mcpwatch/paraformer/

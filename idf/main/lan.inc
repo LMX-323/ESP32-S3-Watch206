@@ -34,8 +34,8 @@ static void lan_poll(bool toggle){
     }
     memset(links.lan_code,0,sizeof links.lan_code);
     if(lan_active){
-        links.lan_state=authenticated?2:1;
-        if(!authenticated){
+        links.lan_state=authenticated?2:(lan_quick?3:1);
+        if(!authenticated && !lan_quick){
             for(unsigned i=0;i<sizeof lan_key;i++)
                 snprintf(links.lan_code+i*2,3,"%02X",(unsigned)lan_key[i]);
         }

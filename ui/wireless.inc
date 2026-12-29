@@ -1,7 +1,7 @@
 // Included from deck.inc. Radio state and input controls belong to LVGL.
 #include "wireless.h"
 LV_FONT_DECLARE(wrist_21)
-enum { SEARCH_WIFI=140, JOIN_WIFI, FORGET_WIFI=143, LAN_TOGGLE=144, AP_FIRST=150 };
+enum { SEARCH_WIFI=140, JOIN_WIFI, FORGET_WIFI=143, LAN_TOGGLE=144, QUICK_ACCEPT=145, AP_FIRST=150 };
 static wireless_state radios;
 static wireless_request outgoing;
 static char selected_ap[33];
@@ -69,6 +69,10 @@ static const char *radio_text(int i){
 }
 void wireless_take(wireless_request *out){
     *out=outgoing;
+#ifdef WATCH206_IOS
+    out->quick_page=watch_current()==SETTINGS && section==SET_WIFI && !selected_ap[0] &&
+                    !watch_asleep() && !pair_box && radios.wifi==NET_UP;
+#endif
     out->battery=data.battery;
     out->bluetooth=opt.bt;
     memset(&outgoing,0,sizeof outgoing);
@@ -88,7 +92,10 @@ void wireless_publish(const wireless_state *s){
                  memcmp(radios.aps,s->aps,sizeof s->aps);
     bool bt_changed=radios.ble!=s->ble || strcmp(radios.device,s->device);
 #ifdef WATCH206_IOS
-    if(s->lan_state!=1 && power_locked(LAN_LOCK))power_unlock(LAN_LOCK);
+    if(s->quick_code && s->quick_code!=radios.quick_code && !watch_asleep())
+        power_lock(LAN_LOCK,30000);
+    if(!s->quick_code && s->lan_state!=1 && power_locked(LAN_LOCK))power_unlock(LAN_LOCK);
+    changed|=radios.quick_code!=s->quick_code;
     changed|=radios.lan_state!=s->lan_state || strcmp(radios.lan_code,s->lan_code);
     bt_changed|=radios.ios!=s->ios || radios.bonded!=s->bonded;
     if(radios.pin!=s->pin)pairing_display(opt.bt?s->pin:0);
@@ -183,6 +190,9 @@ static bool wireless_action(int action){
     }else if(action==WIFI)wifi_command(deck.wifi?NET_STOP:NET_SEARCH);
     else if(watch_current()!=SETTINGS || section!=SET_WIFI)return false;
 #ifdef WATCH206_IOS
+    else if(action==QUICK_ACCEPT && radios.quick_code && radios.wifi==NET_UP){
+        outgoing.quick_confirm=radios.quick_code;
+    }
     else if(action==LAN_TOGGLE && radios.wifi==NET_UP){
         if(radios.lan_state<=0)power_lock(LAN_LOCK,60000);
         outgoing.lan_toggle=true;
@@ -259,7 +269,13 @@ static void wireless_details(int i){
             lv_obj_t *toggle=ui_surface(root,36,220,338,57,18,PANEL,LAN_TOGGLE,false);
             label(toggle,0,14,338,&wrist_21,active?CORAL:SKY,
                   active?"LAN  /  关闭":radios.lan_state<0?"LAN  /  ERROR":"LAN  /  开启");
-            if(radios.lan_state==1){
+            if(radios.quick_code){
+                char code[32];snprintf(code,sizeof code,"PC   %04u   %04u",radios.quick_code/10000,radios.quick_code%10000);
+                lv_obj_t *ok=ui_surface(root,36,292,338,60,18,UI_TRACK,QUICK_ACCEPT,false);
+                label(ok,0,15,338,&wrist_21,MINT,code);
+            }else if(radios.lan_state==3){
+                label(root,0,304,W,&wrist_21,SKY,"PC  /  ...");
+            }else if(radios.lan_state==1){
                 for(int i=0;i<2;i++){
                     char line[28];
                     const char *k=radios.lan_code+16*i;

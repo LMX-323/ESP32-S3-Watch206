@@ -48,27 +48,28 @@ try{
         if($FrameTest -and !$Smooth){$profile+='-test'}
         $build="$local/build-s3-$profile"
         $config="$local/$profile-sdkconfig"
-        $cfg=Get-Content "$root/idf/sdkconfig"
-        if($Smooth){
-            # IDF regenerates legacy aliases from the selected options.
-            $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_(OPTIMIZATION_LEVEL_|COMPILER_OPTIMIZATION_(DEBUG|PERF|LEVEL_|DEFAULT)|ESP32S3_DEFAULT_CPU_FREQ|ESP_DEFAULT_CPU_FREQ|PM_ENABLE|FREERTOS_HZ|LV_DEF_REFR_PERIOD|LV_OS_|LV_USE_FREERTOS_TASK_NOTIFY|LV_DRAW_THREAD_)'}
-            $cfg+=Get-Content "$root/idf/sdkconfig.smooth"
-        }
-        if($Wireless){
-            $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_BT_'}
-            $cfg+=Get-Content "$root/idf/sdkconfig.wireless"
-        }
-        if($iPhone){
-            $ios=Get-Content "$root/idf/sdkconfig.ios"
-            $keys=$ios | ForEach-Object {($_ -split '=')[0]}
-            $cfg=$cfg | Where-Object {(($_ -replace '^# ','') -split '[ =]')[0] -notin $keys}
-            $cfg+=$ios
-        }
         if($Music){
-            $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_(LV_USE_QRCODE|LWIP_TCP_WND_DEFAULT|LWIP_TCP_SND_BUF_DEFAULT|TCP_WND_DEFAULT|TCP_SND_BUF_DEFAULT|FATFS_LFN_|FATFS_MAX_LFN|FATFS_API_ENCODING_|BSP_SD_FORMAT_ON_MOUNT_FAIL)'}
-            $cfg+=Get-Content "$root/idf/sdkconfig.music"
+            # Keep the full WF1 release profile identical to the documented IDF build.
+            Copy-Item "$root/idf/sdkconfig.s41" $config -Force
+        }else{
+            $cfg=Get-Content "$root/idf/sdkconfig"
+            if($Smooth){
+                # IDF regenerates legacy aliases from the selected options.
+                $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_(OPTIMIZATION_LEVEL_|COMPILER_OPTIMIZATION_(DEBUG|PERF|LEVEL_|DEFAULT)|ESP32S3_DEFAULT_CPU_FREQ|ESP_DEFAULT_CPU_FREQ|PM_ENABLE|FREERTOS_HZ|LV_DEF_REFR_PERIOD|LV_OS_|LV_USE_FREERTOS_TASK_NOTIFY|LV_DRAW_THREAD_)'}
+                $cfg+=Get-Content "$root/idf/sdkconfig.smooth"
+            }
+            if($Wireless){
+                $cfg=$cfg | Where-Object {$_ -notmatch '^(# )?CONFIG_BT_'}
+                $cfg+=Get-Content "$root/idf/sdkconfig.wireless"
+            }
+            if($iPhone){
+                $ios=Get-Content "$root/idf/sdkconfig.ios"
+                $keys=$ios | ForEach-Object {($_ -split '=')[0]}
+                $cfg=$cfg | Where-Object {(($_ -replace '^# ','') -split '[ =]')[0] -notin $keys}
+                $cfg+=$ios
+            }
+            $cfg | Set-Content $config -Encoding ascii
         }
-        $cfg | Set-Content $config -Encoding ascii
         $extra=@('-D','WATCH206_MCP=ON','-D','WATCH206_VOICE=ON','-D',"SDKCONFIG=$config",
                  '-D',"WATCH206_REFERENCE_DIR=$ReferenceDir",
                  '-D',"WATCH206_WIRELESS=$([int]$Wireless.IsPresent)",

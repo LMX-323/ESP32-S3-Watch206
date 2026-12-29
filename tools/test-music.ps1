@@ -10,7 +10,7 @@ try {
     $src=(Get-ChildItem music -Filter '*.c').FullName
     $exe="$PWD/local/Watch206-TF.exe"
     & $compiler -O2 -DWATCH206_WIRELESS=1 -DWATCH206_IOS=1 -DWATCH206_DAILY=1 -DWATCH206_MQTT=1 -DWATCH206_MUSIC=1 -DLV_CONF_INCLUDE_SIMPLE `
-        -Isim -Iui -Imusic -Iidf/main/motion "-I$SdkRoot/lvgl-9.5.0" sim/desktop.c @ui @src `
+        -Isim -Iui -Imusic -Iidf/main/motion "-I$SdkRoot/lvgl-9.5.0" sim/desktop.c sim/icons.c sim/dusk_test.c @ui @src `
         mcpwatch/wrist_21.c idf/main/motion/gesture_font.c idf/main/motion/daily.c `
         idf/main/motion/aos_step_detect.c $lib -lgdi32 -luser32 -mwindows -o $exe
     if($LASTEXITCODE){throw 'Music simulator compilation failed'}

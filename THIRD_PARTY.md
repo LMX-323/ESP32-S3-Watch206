@@ -15,3 +15,4 @@ Original Watch206 changes: Apache-2.0. Existing third-party materials retain the
 - music/demo-cover.jpg is an original synthetic test cover, not a commercial album cover; no music recordings are distributed.
 
 For component manager dependencies, their original license files are distributed with their respective upstream packages. This does not replace any third-party copyright or license.
+- [Espruino step counter](https://github.com/espruino/Espruino/blob/master/libs/misc/stepcount.c) in b14/espruino/stepcount.c is MPL-2.0. The original file notice and license link are preserved.

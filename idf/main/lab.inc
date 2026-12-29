@@ -106,6 +106,7 @@ static char secret[33];
 static int64_t peer_until,ap_until;
 #ifdef WATCH206_IOS
 #include "lan_records.inc"
+static bool lan_quick;
 #endif
 static void disconnect_peer(void){
 #ifdef WATCH206_IOS
@@ -119,7 +120,7 @@ static void radio_off(void){
     if(listener>=0)close(listener);
     listener=-1;
 #ifdef WATCH206_IOS
-    lan_active=false;
+    lan_active=lan_quick=false;
     mbedtls_platform_zeroize(lan_key,sizeof lan_key);
 #endif
     if(wifi_init){
@@ -218,6 +219,7 @@ static bool debug_close(void){
     return ok;
 }
 #include "lan.inc"
+#include "quick.inc"
 #endif
 static void command(bool w,char *line){
     if(*line!='@')return;
@@ -353,9 +355,9 @@ static void command(bool w,char *line){
     if(IS("HELLO",1)){
 #ifdef WATCH206_IOS
 #ifdef WATCH206_MQTT
-        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1,MQ1,TF4,WF1","9.2.2-B16-MCP2");
+        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1,MQ1,TF4,QUICK1,WF1","9.2.2-B16-MCP2");
 #else
-        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1",esp_app_get_description()->version);
+        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1,QUICK1",esp_app_get_description()->version);
 #endif
 #elif defined(WATCH206_DAILY) && defined(WATCH206_WIRELESS)
         reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE",esp_app_get_description()->version);

@@ -259,6 +259,9 @@ static int music_tests(void){
     music_send(MUSIC_INTERRUPT,0);music_send(MUSIC_LEAVE,0);music_demo_tick(61000);
     TF_CHECK(music_demo_released());
     watch_show(HOME);wait_sim(400);
+    // Compare settled home screens after the motion renderer has been initialized.
+    watch_show(MUSIC);watch_show(HOME);wait_sim(450);
+    TF_CHECK(lv_mem_test()==LV_RESULT_OK && music_demo_released());
     lv_mem_monitor_t before,after;lv_mem_monitor(&before);
     for(int i=0;i<280;i++){
         watch_show(MUSIC);watch_show(HOME);
