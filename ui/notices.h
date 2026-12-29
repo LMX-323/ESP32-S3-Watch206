@@ -1,10 +1,11 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "notification_policy.h"
 #define NOTICE_LIMIT 8
 typedef struct {
     unsigned id,kind,h,m;
-    bool read,scheduled;
+    bool read,scheduled,attention;
     uint32_t uid,group,dismiss_token;
     uint64_t sequence;
     char title[100],body[768],source[64],sender[100];
@@ -16,12 +17,16 @@ typedef struct {
     phone_action action;
     uint8_t category,flags,category_count;
     uint32_t group; // Nonzero for synthetic conversation summaries
-    const char *title,*body,*source,*sender;
+    const char *title,*body,*source,*sender,*app;
     uint32_t dismiss_token;
 } phone_event;
 
 uint32_t phone_session(void);
 bool phone_receive(const phone_event *event);
+notification_mode notices_mode(notification_group group);
+bool notices_mode_set(notification_group group,notification_mode mode);
+void notices_policy_init(void);
+bool phone_attention_allowed(const phone_event *event);
 void notice_lock(bool locked);
 bool notice_locked(void);
 unsigned notice_arrival(void);

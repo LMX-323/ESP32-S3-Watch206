@@ -1,6 +1,36 @@
 #include "internal.h"
 #include "notices.h"
 
+enum { STORE_NOTIFICATION_POLICY=26 };
+static notification_prefs policies=NOTIFICATION_DEFAULT;
+void notices_policy_init(void){
+    const notification_prefs defaults=NOTIFICATION_DEFAULT;
+    notification_prefs p;
+    policies=defaults;
+    if(svc_read(STORE_NOTIFICATION_POLICY,&p,sizeof p)==sizeof p && notification_valid(&p))policies=p;
+}
+notification_mode notices_mode(notification_group group){
+    return (unsigned)group<NOTIFY_GROUPS?(notification_mode)policies.mode[group]:NOTIFY_QUIET;
+}
+bool notices_mode_set(notification_group group,notification_mode mode){
+    if((unsigned)group>=NOTIFY_GROUPS || (unsigned)mode>=NOTIFY_MODES)return false;
+    notification_prefs p=policies;
+    p.mode[group]=mode;
+    if(!svc_write(STORE_NOTIFICATION_POLICY,&p,sizeof p))return false;
+    policies=p;
+    return true;
+}
+static notification_mode event_mode(const phone_event *e){
+#ifdef WATCH206_IOS
+    return notices_mode(notification_class(e->app,e->category));
+#else
+    (void)e;return NOTIFY_ACTIVE;
+#endif
+}
+bool phone_attention_allowed(const phone_event *e){
+    return e && notification_attention(event_mode(e),e->action,e->flags);
+}
+
 static notice items[NOTICE_LIMIT];
 static unsigned count,serial;
 // Changes only on accepted, newly inserted unread records, even off screen.
@@ -56,12 +86,19 @@ static notice *add(unsigned kind,unsigned age,bool read){
     unsigned stamp=(data.hour*60+data.minute+1440-age)%1440;
     if(!++serial)++serial;
     if(!read)last_arrival=serial;
-    items[0]=(notice){.id=serial,.kind=kind,.h=stamp/60,.m=stamp%60,.read=read};
+    items[0]=(notice){.id=serial,.kind=kind,.h=stamp/60,.m=stamp%60,.read=read,.attention=!read};
     return items;
 }
 void notices_local(unsigned kind,unsigned age,bool read){
     if(kind>NOTICE_BREAK || kind==NOTICE_PHONE)return;
-    add(kind,age,read);
+    notice *n=add(kind,age,read);
+#ifdef WATCH206_IOS
+    // Local timers, alarms and focus transitions remain independent.
+    n->attention=!read && (kind==NOTICE_TIMER || kind==NOTICE_ALARM ||
+                          kind==NOTICE_FOCUS || kind==NOTICE_BREAK);
+#else
+    (void)n;
+#endif
 }
 void shell_notify(unsigned kind){
     if(kind>NOTICE_BREAK || kind==NOTICE_PHONE)return;
@@ -122,7 +159,7 @@ bool phone_receive(const phone_event *e){
     }
     recent[slot].seq=e->sequence;
     recent[slot].uid=e->uid;
-    bool discard=e->action==PHONE_REMOVE;
+    bool discard=e->action==PHONE_REMOVE || event_mode(e)==NOTIFY_OFF;
 #ifndef WATCH206_IOS
     discard|=e->category!=4 && e->category!=5;
 #endif
@@ -139,11 +176,12 @@ bool phone_receive(const phone_event *e){
             notices_delete(items[i].id);
             break;
         }
-        bool quiet=false;
+        bool historical=false;
 #ifdef WATCH206_IOS
-        quiet=(e->flags&5)!=0; // Silent or pre-existing: inbox only.
+        historical=(e->flags&4)!=0; // Existing items are synced without new attention.
 #endif
-        n=add(NOTICE_PHONE,0,quiet);
+        n=add(NOTICE_PHONE,0,historical);
+        n->attention=phone_attention_allowed(e);
         n->uid=e->uid;n->group=e->group;
     }
     n->sequence=e->sequence;
@@ -156,5 +194,12 @@ bool phone_receive(const phone_event *e){
     if(e->body || e->action==PHONE_ADD)
         copy_text(n->body,sizeof n->body,e->body?e->body:"",true);
     shell_notices_changed(e->action==PHONE_MODIFY || e->group!=0);
+#if defined(WATCH206_IOS) && defined(WATCH206_WIRELESS)
+    /* Every ingress, including the simulator, follows the same wake path. */
+    if(phone_attention_allowed(e)){
+        extern void ios_attention(void);
+        ios_attention();
+    }
+#endif
     return true;
 }

@@ -1,6 +1,6 @@
 #include "chrono.h"
 #include "focus.h"
-enum { STORE_DECK=7, CHOICE=110, VISIBLE=120 };
+enum { STORE_DECK=7, CHOICE=110, VISIBLE=120, NOTIFY_SETTINGS=189, NOTIFY_CHOICE=190 };
 typedef struct {uint8_t version,mask,wifi,grid[9],cards[7];} deck_prefs;
 static deck_prefs deck={1,15,1,
     {ACTIVITY,TIMER,CODEX,ALARMS,STOPWATCH,POMODORO,MONTH_VIEW,PICKER,SETTINGS},
@@ -417,9 +417,17 @@ static void settings(void){
         int y=86;
         for(int g=0;g<3;g++){
 #ifdef WATCH206_MQTT
+#ifdef WATCH206_IOS
+            int h=46,n=g?2:3;
+#else
             int h=51,n=g?2:3;
+#endif
+#else
+#ifdef WATCH206_IOS
+            int h=54,n=2;
 #else
             int h=61,n=2;
+#endif
 #endif
             lv_obj_t *group=box(root,20,y,370,h*n,16,PANEL);
             y+=h*n+11;
@@ -445,8 +453,31 @@ static void settings(void){
                 if(j)box(group,58,j*h-1,300,1,0,UI_TRACK);
             }
         }
+
+        // Keep the extra entry inside the rounded screen on both builds.
+#ifdef WATCH206_IOS
+        lv_obj_t *row=ui_surface(root,20,y,370,46,16,PANEL,NOTIFY_SETTINGS,false);
+        glyph(row,12,5,INBOX,TEAL);
+        left(row,58,10,130,&wrist_21,WHITE,"通知设置");
+        label(row,332,10,30,UI_BODY,GRAY,">");
+#endif
         return;
     }
+#ifdef WATCH206_IOS
+    if(section==NOTIFY_SETTINGS){
+        static const char *apps[]={"微信","QQ","ChatGPT","电话","其他应用"};
+        static const char *modes[]={"主动提醒","静默接收","不接收"};
+        ui_header("通知设置");
+        label(root,20,84,370,&wrist_21,GRAY,"点击切换提醒方式");
+        for(unsigned i=0;i<NOTIFY_GROUPS;i++){
+            lv_obj_t *row=ui_surface(root,20,119+61*i,370,54,16,PANEL,NOTIFY_CHOICE+i,false);
+            left(row,20,15,160,&wrist_21,WHITE,apps[i]);
+            notification_mode mode=notices_mode((notification_group)i);
+            ui_line(row,183,15,170,&wrist_21,mode==NOTIFY_ACTIVE?TEAL:GRAY,modes[mode],LV_TEXT_ALIGN_RIGHT);
+        }
+        return;
+    }
+#endif
     int count=section==MANAGE?7:section==TIMEOUT?4:section==THEME?3:1;
 #ifdef WATCH206_MQTT
     if(section==MQ_OPEN){mq_render();return;}

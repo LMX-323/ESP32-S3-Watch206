@@ -241,6 +241,7 @@ void shell_init(void){
     uint8_t v;
     if(svc_read(STORE_VOLUME,&v,sizeof v)==sizeof v && v<=100)atomic_store(&master_volume,v);
 #endif
+    notices_policy_init();
     load_deck();
     idle=lv_timer_create(idle_tick,15000,NULL);lv_timer_pause(idle);
     shade=box(lv_layer_top(),0,0,W,H,0,0);
