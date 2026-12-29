@@ -486,6 +486,7 @@ void battery_panel_refresh(void){
         switch_to(battery_track,battery_monitor_requested());
 }
 static void settings(void){
+    if(section==BAT_SETTINGS){battery_settings();return;}
     #ifdef WATCH206_IOS
     const char *title[]={"Wi-Fi","蓝牙","电池","主题色","表盘管理","卡片管理"};
     const int ids[]={SET_WIFI,SET_BT,BAT_SETTINGS,THEME,PICKER,MANAGE};
@@ -536,7 +537,6 @@ static void settings(void){
         }
         return;
     }
-    if(section==BAT_SETTINGS){battery_settings();return;}
     int count=section==MANAGE?7:section==TIMEOUT?4:section==THEME?3:1;
 #ifdef WATCH206_MQTT
     if(section==MQ_OPEN){mq_render();return;}
