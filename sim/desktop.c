@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "lvgl.h"
 #include "src/libs/lodepng/lodepng.h"
@@ -18,10 +19,12 @@ enum { WIDTH=410, HEIGHT=502 };
 static HWND window;
 static uint32_t pixels[HEIGHT][WIDTH];
 static unsigned flushed, frames;
-static uint16_t draw[40*WIDTH];
 static int px,py;
 static bool down;
 static bool clock_dirty;
+static lv_indev_t *mouse;
+#include "timing.inc"
+static uint16_t draw[2][DMA_ROWS*WIDTH];
 static unsigned recorded[8],hits;
 static void record_event(unsigned event,unsigned value){
     (void)value;
@@ -35,13 +38,15 @@ static void display_power(void){
     shown=state;
     const wchar_t *names[]={L"活跃",L"静止",L"息屏",L"节电",L"充电",L"AOD"};
     wchar_t title[128];
-    swprintf(title,128,L"Watch 206 v9.2.2-B13 / 离线演示 / %ls%ls%ls%ls",names[power_state()],
-        power_locked(1)?L" / 锁":L"",power_aod_enabled()?L" / O":L"",
+    swprintf(title,128,L"Watch206    /    S4.1    /    动画调试    /    %ls%ls%ls%ls",names[power_state()],
+        power_locked(1)?L" / 常亮":L"",power_aod_enabled()?L" / AOD":L"",
         power_charging() && watch_asleep()?L" / 充电":L"");
     SetWindowTextW(window,title);
 }
 static watch_data model={12,24,4,10,28,37,6832,10000,86,72,false,true};
 #include "debug.h"
+static int save_png(const char *path,const uint32_t *src,int width);
+static bool capture_apps,capture_failed;
 static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *raw){
     flushed+=(unsigned)lv_area_get_size(a);
     uint16_t *p=(uint16_t *)raw;
@@ -51,6 +56,12 @@ static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *raw){
             pixels[y][x]=(((v>>11)*255/31)<<16)|((((v>>5)&63)*255/63)<<8)|((v&31)*255/31);
         }
     }
+    if(perf.enabled)time_chunk((unsigned)lv_area_get_size(a),lv_display_flush_is_last(d));
+    if(capture_apps && (perf.scene==5 || perf.scene>=SCENE_OPEN_APP) && lv_display_flush_is_last(d)){
+        char path[64];
+        snprintf(path,sizeof path,"frame-%u.png",perf.frame.scene_us);
+        if(!save_png(path,&pixels[0][0],WIDTH))capture_failed=true;
+    }
     if(window && lv_display_flush_is_last(d))InvalidateRect(window,NULL,FALSE);
     if(lv_display_flush_is_last(d))++frames;
     dbg_flush((unsigned)lv_area_get_size(a),lv_display_flush_is_last(d));
@@ -58,16 +69,19 @@ static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *raw){
 }
 static void pointer(lv_indev_t *i,lv_indev_data_t *d){
     (void)i;d->point.x=px;d->point.y=py;
+    perf.x=px;perf.y=py;perf.pressed=down;
     d->state=down?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
 }
 static void setup(void){
     lv_init();
     lv_display_t *d=lv_display_create(WIDTH,HEIGHT);
     lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(d,draw,NULL,sizeof(draw),LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_buffers(d,draw[0],draw[1],sizeof(draw[0]),LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(d,flush);
+    lv_display_add_event_cb(d,align_dirty,LV_EVENT_INVALIDATE_AREA,NULL);
+    timing_init(d);
     lv_display_add_event_cb(d,dbg_frame,LV_EVENT_REFR_START,NULL);
-    lv_indev_t *i=lv_indev_create();
+    lv_indev_t *i=mouse=lv_indev_create();
     lv_indev_set_type(i,LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(i,pointer);
     watch_init(&model);
@@ -80,6 +94,34 @@ static void sample_clock(void){
     model.hour=t.wHour;model.minute=t.wMinute;model.second=t.wSecond;
     dbg_clock(&model);
 }
+#include "replay.inc"
+#include "panel.inc"
+// The watch changes panel brightness independently of RGB565 transfers.
+// Dim only the Windows preview, leaving LVGL's dirty areas and timing intact.
+static unsigned panel_level=100;
+static void preview_brightness(unsigned level){
+    if(level==panel_level)return;
+    panel_level=level;
+    if(window)InvalidateRect(window,NULL,FALSE);
+}
+static const uint32_t *preview_pixels(void){
+    if(panel_level>=100)return &pixels[0][0];
+    static uint32_t dimmed[HEIGHT][WIDTH];
+    unsigned gain=panel_level?256-(100-panel_level)*13/10:0;
+    for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++){
+        uint32_t c=pixels[y][x];
+        dimmed[y][x]=(((c&0xff00ff)*gain>>8)&0xff00ff)|(((c&0xff00)*gain>>8)&0xff00);
+    }
+    return &dimmed[0][0];
+}
+static void paint_watch(HDC dc){
+    BITMAPINFO bi={0};
+    bi.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),
+        .biWidth=WIDTH,.biHeight=-HEIGHT,.biPlanes=1,.biBitCount=32};
+    SetDIBitsToDevice(dc,0,0,WIDTH,HEIGHT,0,0,0,HEIGHT,preview_pixels(),&bi,DIB_RGB_COLORS);
+    dbg_paint(dc);
+    panel_paint(dc);
+}
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
     case WM_TIMECHANGE:clock_dirty=true;alarms_resync();bridge_refresh();return 0;
@@ -89,38 +131,44 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     case WM_PAINT:{
         PAINTSTRUCT ps;
         HDC dc=BeginPaint(h,&ps);
-        BITMAPINFO bi={0};
-        bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
-        bi.bmiHeader.biWidth=WIDTH;bi.bmiHeader.biHeight=-HEIGHT;
-        bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;
-        SetDIBitsToDevice(dc,0,0,WIDTH,HEIGHT,0,0,0,HEIGHT,pixels,&bi,DIB_RGB_COLORS);
-        dbg_paint(dc);
+        paint_watch(dc);
         EndPaint(h,&ps);return 0;
     }
     case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_MOUSEMOVE:
+        if(!down && GET_X_LPARAM(l)>=WIDTH){
+            if(m==WM_LBUTTONDOWN)panel_click(GET_X_LPARAM(l),GET_Y_LPARAM(l));
+            return 0;
+        }
+        if(run.active)return 0;
         if(m==WM_LBUTTONDOWN||down)system_input();
         if(watch_asleep()){
             if(m==WM_LBUTTONDOWN){sample_clock();watch_update(&model);watch_sleep(false);}
             return 0;
         }
         if(dbg.preview && !down)return 0;
-        px=GET_X_LPARAM(l);py=GET_Y_LPARAM(l);
-        if(m==WM_LBUTTONDOWN){SetCapture(h);down=true;lv_timer_resume(lv_indev_get_read_timer(lv_indev_get_next(NULL)));}
+        px=LV_CLAMP(0,GET_X_LPARAM(l),WIDTH-1);
+        py=LV_CLAMP(0,GET_Y_LPARAM(l),HEIGHT-1);
+        if(m==WM_LBUTTONDOWN){SetCapture(h);down=true;lv_timer_resume(lv_indev_get_read_timer(mouse));}
         if(m==WM_LBUTTONUP){down=false;ReleaseCapture();}
         if(m!=WM_MOUSEMOVE || down)dbg_touch(px,py,down);
-        if(m!=WM_MOUSEMOVE)lv_indev_read(lv_indev_get_next(NULL));
+        if(m!=WM_MOUSEMOVE)lv_indev_read(mouse);
         return 0;
     case WM_CAPTURECHANGED:
         if(down){
-            down=false;
-            lv_indev_reset(lv_indev_get_next(NULL),NULL);
+            down=perf.pressed=false;
+            lv_indev_reset(mouse,NULL);
         }
-        lv_timer_pause(lv_indev_get_read_timer(lv_indev_get_next(NULL)));return 0;
+        lv_timer_pause(lv_indev_get_read_timer(mouse));return 0;
     case WM_SYSKEYDOWN:
         if(w!=VK_F10 || !dbg.on || (l&(1L<<29)))return DefWindowProcW(h,m,w,l);
         // F10 is normally a system key.
     case WM_KEYDOWN:
         if(l&(1L<<30))return 0;
+        if((w>='5' && w<='9') || w=='0'){panel_key((unsigned)w);return 0;}
+        if(run.active){
+            if(w==VK_ESCAPE)panel_key('8');
+            return 0;
+        }
         system_input();
         if(dbg_key(w,&model))return 0;
         if(w=='J')watch_show(POMODORO);
@@ -227,20 +275,44 @@ static bool write_slot(unsigned key,const void *src,size_t n){
     if(!ok && window)SetWindowTextW(window,L"Watch 206 / 配置保存失败");
     return ok;
 }
-static int save(const char *path){
-    static uint8_t rgb[WIDTH*HEIGHT*3];
+static int save_png(const char *path,const uint32_t *src,int width){
+    static uint8_t rgb[(WIDTH+PANEL)*HEIGHT*3];
     int i=0;
-    lv_refr_now(NULL);
-    for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++){
-        uint32_t v=pixels[y][x];rgb[i++]=v>>16;rgb[i++]=v>>8;rgb[i++]=v;
+    for(int j=0;j<width*HEIGHT;j++){
+        uint32_t v=src[j];rgb[i++]=v>>16;rgb[i++]=v>>8;rgb[i++]=v;
     }
     uint8_t *png=NULL;size_t n=0;
-    if(lodepng_encode24(&png,&n,rgb,WIDTH,HEIGHT))return 0;
-    FILE *f=fopen(path,"wb");if(!f)return 0;
+    if(lodepng_encode24(&png,&n,rgb,width,HEIGHT))return 0;
+    FILE *f=fopen(path,"wb");if(!f){lv_free(png);return 0;}
     int ok=fwrite(png,1,n,f)==n;fclose(f);lv_free(png);
     return ok;
 }
+static int save(const char *path){
+    lv_refr_now(NULL);
+    return save_png(path,&pixels[0][0],WIDTH);
+}
+static int save_preview(void){
+    HDC dc=CreateCompatibleDC(NULL);
+    BITMAPINFO bi={0};
+    bi.bmiHeader=(BITMAPINFOHEADER){.biSize=sizeof(BITMAPINFOHEADER),
+        .biWidth=WIDTH+PANEL,.biHeight=-HEIGHT,.biPlanes=1,.biBitCount=32};
+    void *bits=NULL;
+    HBITMAP bmp=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&bits,NULL,0);
+    if(!bmp){DeleteDC(dc);return 0;}
+    HGDIOBJ old=SelectObject(dc,bmp);
+    paint_watch(dc);GdiFlush();
+    int ok=save_png("preview.png",bits,WIDTH+PANEL);
+    SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);
+    return ok;
+}
 #include "b09_test.inc"
+#include "launcher_test.inc"
+#include "motion_test.inc"
+#include "kinetics_test.inc"
+#include "showcase.inc"
+#if defined(WATCH206_MUSIC) && defined(WATCH206_WIRELESS) && defined(WATCH206_MQTT)
+#include "refresh_test.inc"
+#endif
 static int tests(void){
     FILE *out=fopen("test.txt","w");if(!out)return 2;
 #define CHECK(expr) do{int ok=(expr);fprintf(out,"%s %s\n",ok?"PASS":"FAIL",#expr);fflush(out);if(!ok){fclose(out);return __LINE__;}}while(0)
@@ -447,15 +519,31 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
         testing=true;
         if(!strcmp(args,"--test-restart-start"))fake_wall=1735689598000ULL;
         if(!strcmp(args,"--test-restart-check"))fake_wall=1735689603000ULL;
+        if(!strcmp(args,"--test-kinetics"))fake_wall=1798108117000ULL;
         svc_bind((svc_platform){NULL,utc_ms,read_slot,write_slot,record_event});
+#if defined(WATCH206_MUSIC) && defined(WATCH206_WIRELESS) && defined(WATCH206_MQTT)
+        if(!strcmp(args,"--test-refresh"))return refresh_tests();
+#endif
 #ifdef WATCH206_MUSIC
         if(!strcmp(args,"--test-music-move") && !write_slot(7,legacy_grid,sizeof legacy_grid))return 9;
 #endif
         setup();
+        if(!strcmp(args,"--test-launcher"))return launcher_tests();
+        if(!strcmp(args,"--test-motion"))return motion_tests();
+        if(!strcmp(args,"--test-kinetics"))return kinetics_tests();
 #ifdef WATCH206_MUSIC
+        if(!strcmp(args,"--test-icons")){
+            extern int export_icons(void);
+            return export_icons();
+        }
+        if(!strcmp(args,"--test-landscape")){
+            extern int export_landscape(const uint32_t frame[][WIDTH]);
+            return export_landscape(pixels);
+        }
         if(!strcmp(args,"--test-music-move"))return music_order_test(true);
         if(!strcmp(args,"--test-music-restore"))return music_order_test(false);
         if(!strcmp(args,"--test-music"))return music_tests();
+        if(!strcmp(args,"--test-player-motion"))return player_motion_tests();
         if(!strcmp(args,"--test-music-empty"))return music_bounds(true);
         if(!strcmp(args,"--test-music-sheets"))return sheets_test(false);
         if(!strcmp(args,"--test-music-reopen"))return sheets_test(true);
@@ -494,6 +582,28 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
         if(!strcmp(args,"--test-mono"))return mono_tests();
         return tests();
     }
+    if(!read_options(args))return 64;
+    watch_bind_brightness(preview_brightness);
+    if(perf.bench){
+        testing=true;
+        fake_wall=1798108117000ULL;
+        svc_bind((svc_platform){.wall=utc_ms});
+        setup();
+        lv_timer_pause(lv_indev_get_read_timer(mouse));
+        watch_select_face(4);
+#if defined(WATCH206_WIRELESS)
+        wireless_ui_init();
+#endif
+        capture_apps=strstr(args,"--capture-apps")!=NULL;
+#ifdef WATCH206_MUSIC
+        if(strstr(args,"--player-trace"))return run_player_trace();
+#endif
+        int result=strstr(args,"--showcase")?run_showcase():
+                   strstr(args,"--open-app")?run_icon_trace(false):
+                   strstr(args,"--close-app")?run_icon_trace(true):
+                   strstr(args,"--catch-apps")?run_catch_trace():run_benchmark(strstr(args,"--pair")!=NULL);
+        return capture_failed?5:result;
+    }
     SetProcessDPIAware();
 #ifdef WATCH206_MUSIC
     // Portable preview uses its own local directory, never the system simulator profile.
@@ -523,24 +633,47 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);
     if(!RegisterClassW(&wc))return 1;
     DWORD flags=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
-    RECT r={0,0,WIDTH,HEIGHT};AdjustWindowRect(&r,flags,FALSE);
-    window=CreateWindowW(wc.lpszClassName,L"Watch 206    /    LVGL  9.5    /    离线演示",
+    panel_fonts();
+    RECT r={0,0,WIDTH+PANEL,HEIGHT};AdjustWindowRect(&r,flags,FALSE);
+    window=CreateWindowW(wc.lpszClassName,L"Watch206    /    S4.1    /    动画调试",
         flags,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!window)return 2;
-    lv_timer_pause(lv_indev_get_read_timer(lv_indev_get_next(NULL)));
+    lv_timer_pause(lv_indev_get_read_timer(mouse));
     watch_timer_restore();
-    ShowWindow(window,show);
-    DWORD last=GetTickCount(),clock_at=last;
+    power_lock(1,3600000);
+    bool smoke=strstr(args,"--smoke")!=NULL;
+    ShowWindow(window,smoke?SW_HIDE:show);
+    if(smoke){
+        SendMessageW(window,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(WIDTH+40,ACTION_Y+10));
+        if(!run.active)return 5;
+    }
+    DWORD clock_at=sim_ticks();
     unsigned clock_delay=0;
     MSG msg;
     for(;;){
-        DWORD now=GetTickCount();lv_tick_inc(now-last);last=now;
         while(PeekMessageW(&msg,NULL,0,0,PM_REMOVE)){
-            if(msg.message==WM_QUIT){chrono_checkpoint();focus_checkpoint();watch_timer_checkpoint();return 0;}
+            if(msg.message==WM_QUIT){
+                chrono_checkpoint();focus_checkpoint();watch_timer_checkpoint();
+                panel_free();
+                if(perf.alarm)CloseHandle(perf.alarm);
+                return 0;
+            }
             TranslateMessage(&msg);DispatchMessageW(&msg);
         }
-        now=GetTickCount();
-        lv_tick_inc(now-last);last=now;
+        advance_route();
+        if(smoke && !run.active){
+            if(run.failed || run.index!=ROUTES || watch_current()!=HOME || !save_preview())return 6;
+            FILE *out=fopen("interactive.csv","w");
+            if(!out)return 7;
+            csv_header(out);csv_frames(out,0);fclose(out);
+            SendMessageW(window,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(WIDTH+148,PROFILE_Y+10));
+            if(perf.mhz!=80 || perf.count)return 8;
+            SendMessageW(window,WM_KEYDOWN,'7',0);
+            if(perf.mhz)return 9;
+            DestroyWindow(window);
+            continue;
+        }
+        DWORD now=sim_ticks();
         bool clock_visible=!watch_asleep() || power_state()==P_AOD;
         if(clock_visible && (clock_dirty || now-clock_at>=clock_delay ||
            (watch_needs_seconds() && clock_delay>1000))){
@@ -549,7 +682,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
             sample_clock();watch_update(&model);clock_at=now;
             clock_delay=(watch_needs_seconds()?1:60-wall.wSecond)*1000-wall.wMilliseconds;
         }
-        uint32_t delay=lv_timer_handler();
+        uint32_t delay=poll_delay(lv_timer_handler());
+        if(run.active && delay>16)delay=16;
         if(!down && saved_options!=system_options()){
             saved_options=system_options();
             svc_save_preferences(STORE_OPTIONS);
@@ -565,7 +699,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
                        ?0:clock_delay-elapsed;
             if(delay>next)delay=next;
         }
-        MsgWaitForMultipleObjects(0,NULL,FALSE,delay,QS_ALLINPUT);
+        wait_messages(delay);
     }
 }
 

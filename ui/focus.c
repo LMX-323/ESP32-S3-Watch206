@@ -36,8 +36,8 @@ static void redraw(uint32_t ms){
     unsigned sec=(ms+999)/1000;
     char text[12];
     snprintf(text,sizeof text,"%02u:%02u",sec/60,sec%60);
-    lv_label_set_text(digits,text);
-    lv_arc_set_value(meter,ms*1000u/duration());
+    perf_label(digits,text);
+    ring_value(meter,ms*1000u/duration());
 }
 static void controls(void){
     unsigned color=resting?TEAL:CORAL;
@@ -99,7 +99,7 @@ void focus_destroy(void){
 
 // Gregorian day indices. The first column is Monday, Unix day zero was Thursday.
 static unsigned shown, current_day;
-static lv_obj_t *title,*highlight,*days[31];
+static lv_obj_t *title,*highlight,*days[31],*month_grid;
 static unsigned length(unsigned m){
     static const unsigned lengths[]={31,28,31,30,31,30,31,31,30,31,30,31};
     unsigned y=m/12;
@@ -125,14 +125,14 @@ static void draw_month(void){
     char text[32];
     if(shown)snprintf(text,sizeof text,"%04u 年 %u 月",shown/12,shown%12+1);
     else snprintf(text,sizeof text,"时间未知");
-    lv_label_set_text(title,text);
+    perf_label(title,text);
     lv_obj_add_flag(highlight,LV_OBJ_FLAG_HIDDEN);
     unsigned first=jan1(shown/12);
     for(unsigned m=shown/12*12;m<shown;m++)first+=length(m);
     for(unsigned i=0;i<31;i++){
         if(!shown || i>=length(shown)){lv_obj_add_flag(days[i],LV_OBJ_FLAG_HIDDEN);continue;}
         unsigned cell=(first+3)%7+i;
-        int x=23+52*(cell%7),y=183+39*(cell/7);
+        int x=52*(cell%7),y=39*(cell/7);
         bool selected=current_day==first+i;
         if(selected){
             lv_obj_set_pos(highlight,x+7,y);
@@ -159,19 +159,26 @@ void month_create(void){
     title=label(root,90,106-UI_BODY->line_height/2,230,UI_BODY,LILAC,"");
     const char *week[]={"一","二","三","四","五","六","日"};
     for(int i=0;i<7;i++)label(root,23+52*i,148,52,UI_META,i>=5?LILAC:GRAY,week[i]);
-    highlight=box(root,0,0,38,38,19,LILAC);
+    month_grid=box(root,23,183,364,234,0,0);
+    lv_obj_set_style_bg_opa(month_grid,LV_OPA_TRANSP,0);
+    highlight=box(month_grid,0,0,38,38,19,LILAC);
     for(unsigned i=0;i<31;i++){
         char text[4];snprintf(text,sizeof text,"%u",i+1);
-        days[i]=label(root,0,0,52,UI_BODY,WHITE,text);
+        days[i]=label(month_grid,0,0,52,UI_BODY,WHITE,text);
     }
     button(126,423,158,52,CARD,"回到本月",TODAY);
     current_day=today_index();
     shown=current_day==UINT32_MAX?0:civil_month(current_day);
     draw_month();
 }
+static void glide_month(void *o,int32_t offset){
+    perf_num(o,LV_STYLE_TRANSLATE_X,offset);
+    perf_num(o,LV_STYLE_OPA,255-7*LV_ABS(offset));
+}
 void focus_action(int action){
     if(watch_asleep())return;
     if(watch_current()==MONTH_VIEW){
+        unsigned prior=shown;
         if(action==EARLIER && shown>1970*12)shown--;
         else if(action==LATER && shown && shown<10000*12-1)shown++;
         else if(action==TODAY){
@@ -179,6 +186,11 @@ void focus_action(int action){
             shown=current_day==UINT32_MAX?0:civil_month(current_day);
         }else return;
         draw_month();
+        if(prior!=shown && !system_saver()){
+            int direction=shown>prior?1:-1;
+            animate_ui(month_grid,glide_month,direction*22,0,196);
+            animate_ui(title,glide_month,direction*14,0,162);
+        }
     }else if(watch_current()==POMODORO){
         if(action==RESTART){
             running=resting=false;left_ms=duration();

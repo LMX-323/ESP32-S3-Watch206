@@ -7,7 +7,8 @@ static uint32_t elapsed, count, splits[4];
 static uint64_t anchor;
 static bool active;
 static lv_timer_t *refresh;
-static lv_obj_t *digits,*rows[3][3],*primary,*secondary;
+static lv_obj_t *digits,*fraction,*rows[3][3],*primary,*secondary;
+static uint32_t drawn_second;
 
 static uint32_t elapsed_at(uint64_t now){
     uint64_t delta=active?now-anchor:0;
@@ -65,8 +66,16 @@ static void format_time(char *buf,size_t len,uint32_t ms){
         (unsigned)(ms/60000%60),(unsigned)(ms/1000%60),(unsigned)(ms/10%100));
 }
 static void draw_time(void){
-    char text[24];format_time(text,sizeof text,chrono_elapsed());
-    lv_label_set_text(digits,text);
+    uint32_t ms=chrono_elapsed();
+    // The font uses tabular figures. Only the final two cells change
+    // between seconds, even while the previous lap animates underneath.
+    if(ms/1000!=drawn_second){
+        char text[24];format_time(text,sizeof text,ms);text[9]=0;
+        perf_label(digits,text);
+        drawn_second=ms/1000;
+    }
+    char tail[]={(char)('0'+ms/100%10),(char)('0'+ms/10%10),0};
+    perf_label(fraction,tail);
 }
 static void redraw(void){
     draw_time();
@@ -79,9 +88,9 @@ static void redraw(void){
             format_time(total,sizeof total,splits[i]);
             snprintf(text,sizeof text,"%02u",(unsigned)(count-i));
         }
-        lv_label_set_text(rows[i][0],text);
-        lv_label_set_text(rows[i][1],lap);
-        lv_label_set_text(rows[i][2],total);
+        perf_label(rows[i][0],text);
+        perf_label(rows[i][1],lap);
+        perf_label(rows[i][2],total);
     }
     if(active)lv_timer_resume(refresh);
     else lv_timer_pause(refresh);
@@ -94,20 +103,30 @@ static void tick(lv_timer_t *t){
 }
 void chrono_create(void){
     ui_header("秒表");
-    digits=label(root,16,102,378,&watch_34,TEAL,"");
+    drawn_second=UINT32_MAX;
+    lv_point_t size,tail;
+    lv_text_get_size(&size,"00:00:00.00",&watch_34,0,0,W,LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&tail,"00",&watch_34,0,0,W,LV_TEXT_FLAG_NONE);
+    int start=(W-size.x)/2;
+    digits=label(root,start,102,size.x-tail.x,&watch_34,TEAL,"");
+    fraction=label(root,start+size.x-tail.x,102,tail.x,&watch_34,TEAL,"");
     const char *titles[]={"最近三段","分段用时","累计用时"};
     int x[]={28,116,248},width[]={88,132,132};
-    box(root,24,207,362,152,26,CARD);
+    lv_obj_t *laps=box(root,24,207,362,152,26,CARD);
     for(int col=0;col<3;col++){
         label(root,x[col],176,width[col],&watch_17,GRAY,titles[col]);
         for(int i=0;i<3;i++)
-            rows[i][col]=label(root,x[col],223+46*i,width[col],&watch_17,i?WHITE:TEAL,"");
+            rows[i][col]=label(laps,x[col]-24,16+46*i,width[col],&watch_17,i?WHITE:TEAL,"");
     }
     secondary=button(44,386,149,66,CARD,"重置",LAP_RESET);
     primary=button(208,386,158,66,TEAL,"开始",START_STOP);
     refresh=lv_timer_create(tick,system_saver()?1000:100,NULL);
     if(!chrono_running()){elapsed=chrono_elapsed();active=false;}
     redraw();
+}
+static void lap_arrive(void *o,int32_t rise){
+    perf_num(o,LV_STYLE_TRANSLATE_Y,-rise);
+    perf_num(o,LV_STYLE_TEXT_OPA,255-rise*11);
 }
 void chrono_destroy(void){
     lv_timer_delete(refresh);refresh=NULL;
@@ -127,6 +146,8 @@ void chrono_action(int action){
         if(elapsed>splits[0]){
             memmove(splits+1,splits,3*sizeof *splits);
             splits[0]=elapsed;count++;
+            if(!system_saver())for(int i=0;i<3;i++)
+                animate_ui(rows[0][i],lap_arrive,12,0,168+16*i);
         }
     }else{
         active=false;elapsed=count=0;

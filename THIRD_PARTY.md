@@ -9,7 +9,8 @@ Original Watch206 changes: Apache-2.0. Existing third-party materials retain the
 - [Xiaozhi ESP32](https://github.com/78/xiaozhi-esp32) — MIT; reference for MQTT implementation, licenses/Xiaozhi-MIT.txt.
 - Apache NimBLE and cJSON — retain supplied licenses and notices under licenses/.
 - [dr_libs](https://github.com/mackron/dr_libs/tree/dfbebc36e7a17a0f9511798c1bd77d96f0e74413) — MIT-0 option, vendor headers carry full notices.
-- Noto / Source Han Sans / Montserrat fonts: SIL OFL 1.1; adjacent licenses under ui/ and mcpwatch/. Generated LVGL font sources retain the source font identities. 
+- [Inter v4.1](https://github.com/rsms/inter/releases/tag/v4.1) by The Inter Project Authors, SIL OFL 1.1. See [ui/Inter-OFL.txt](ui/Inter-OFL.txt). Watch206 uses static LVGL bitmap subsets of Inter for digits and Latin text.
+- Noto / Source Han Sans / Montserrat fonts are licensed under SIL OFL 1.1. See the adjacent licenses under ui/ and mcpwatch/.
 - music/demo-cover.jpg is an original synthetic test cover, not a commercial album cover; no music recordings are distributed.
 
 For component manager dependencies, their original license files are distributed with their respective upstream packages. This does not replace any third-party copyright or license.
