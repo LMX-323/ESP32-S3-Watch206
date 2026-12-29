@@ -31,6 +31,10 @@ unsigned watch_face(void);
 unsigned watch_slot(unsigned index);
 unsigned watch_updates(void);
 unsigned watch_timer_events(void);
+#ifdef WATCH206_FRAME_TEST
+unsigned watch_reused_pixels(void);
+bool watch_compositor_enabled(void);
+#endif
 
 
 uint32_t system_options(void);

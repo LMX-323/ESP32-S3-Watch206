@@ -32,7 +32,10 @@ def check_timings(folder, mhz):
     assert sum(int(row["frames"]) for row in rows) == len(frames)
     for raw in startup + frames:
         f = {k: int(v) for k, v in raw.items()}
-        assert f["mhz"] == mhz and f["chunks"] and f["tasks"]
+        assert f["mhz"] == mhz and f["chunks"]
+        # A completely cached strip is copied without a software draw task.
+        assert f["tasks"] or f["reused_px"] or f["cleared_px"]
+        assert 0 <= f["reused_px"] + f["stored_px"] <= f["pixels"]
         assert f["pixels"] % 4 == 0 and f["pixels"] <= 410 * 38 * f["chunks"]
         bus = f["qspi_us"] - f["setup_us"] * f["chunks"]
         assert 0 <= bus * mhz - 4 * f["pixels"] < f["chunks"] * mhz

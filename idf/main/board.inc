@@ -25,6 +25,18 @@ static unsigned frames, presses;
 static uint32_t screen_time_ms(void){return (uint32_t)(esp_timer_get_time()/1000);}
 #endif
 static void rendered(lv_event_t *e){(void)e;frames++;}
+#if defined(WATCH206_SMOOTH) && !defined(WATCH206_DISABLE_COMPOSITOR)
+extern bool gesture_navigating(void);
+static void pace_slide(lv_event_t *e){
+    static uint32_t start;
+    if(lv_event_get_code(e)==LV_EVENT_RENDER_START)start=lv_tick_get();
+    // esp_lvgl_port 2.9.3 yields a tick, then waits at least one more
+    // for events. If the next refresh is already due, signal that wait.
+    // Never force a refresh or wake the task for an idle display.
+    else if(gesture_navigating() && lv_tick_elaps(start)>=LV_DEF_REFR_PERIOD)
+        lvgl_port_task_wake(LVGL_PORT_EVENT_USER,NULL);
+}
+#endif
 static void align_area(lv_event_t *e){
     lv_area_t *a=lv_event_get_param(e);
     a->x1&=~1;a->x2|=1;
@@ -72,6 +84,10 @@ static void panel_start(void){
     ESP_ERROR_CHECK(screen?ESP_OK:ESP_FAIL);
     lv_display_add_event_cb(screen,align_area,LV_EVENT_INVALIDATE_AREA,NULL);
     lv_display_add_event_cb(screen,rendered,LV_EVENT_REFR_READY,NULL);
+#if defined(WATCH206_SMOOTH) && !defined(WATCH206_DISABLE_COMPOSITOR)
+    lv_display_add_event_cb(screen,pace_slide,LV_EVENT_RENDER_START,NULL);
+    lv_display_add_event_cb(screen,pace_slide,LV_EVENT_RENDER_READY,NULL);
+#endif
     lvgl_port_touch_cfg_t touch={.disp=screen,.handle=sensor};
     input=lvgl_port_add_touch(&touch);
     ESP_ERROR_CHECK(input?ESP_OK:ESP_FAIL);

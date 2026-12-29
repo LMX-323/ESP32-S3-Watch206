@@ -1,11 +1,15 @@
 // HOME and its four neighbours share one signed axis. Only visible portions
 // of the two pages are drawn. The original page owns services until
 // the gesture lands, even when the user catches and reverses the animation.
+#include "slide_windows.inc"
 static void slide_position(void *unused,int32_t value){
     (void)unused;
     int next=LV_CLAMP(0,value,slide.extent);
     if(next==slide.position)return;
     slide_damage dirty={0};
+#ifdef SLIDE_CACHE
+    int old_y=slide.sign*slide.position;
+#endif
     slide.near_only=LV_MIN(next,slide.position)>=slide.extent-CARD_LEAD;
     damage_pages(&dirty);
     slide.position=next;
@@ -18,7 +22,14 @@ static void slide_position(void *unused,int32_t value){
     if(slide.page==LAUNCHER)deck_entrance(next*1000/slide.extent);
     lv_display_enable_invalidation(display,true);
     damage_pages(&dirty);
+#ifdef SLIDE_CACHE
+    raster_windows(&dirty,old_y,a);
+    raster.own_damage=true;
+#endif
     refresh_damage(&dirty);
+#ifdef SLIDE_CACHE
+    raster.own_damage=false;
+#endif
 }
 static void slide_begin(watch_page page,int sign){
     slide.page=page;slide.sign=sign;
@@ -56,6 +67,7 @@ static void slide_begin(watch_page page,int sign){
     // Resolving the initial width and height of an invisible input surface
     // must not trigger an otherwise unnecessary full-screen transfer.
     page_hidden(slide.shield,false);
+    raster_begin();
 }
 static void slide_take_over(lv_point_t pt){
     lv_anim_delete(&slide,slide_position);
@@ -65,7 +77,8 @@ static void slide_take_over(lv_point_t pt){
     drag.blocked=drag.scrolling=drag.edge=false;
     sample_start(pt);
 }
-static void slide_detach(void){
+static void slide_detach(bool commit){
+    raster_end(commit);
     lv_obj_t *shield=slide.shield;
     lv_display_t *display=lv_obj_get_display(shield);
     lv_display_enable_invalidation(display,false);
@@ -86,7 +99,7 @@ static void cancel_slide(void){
     lv_anim_delete(&slide,slide_position);
     lv_obj_t *panel=slide.panel;
     if(slide.page==LAUNCHER && current==LAUNCHER)deck_entrance(1000);
-    slide_detach();
+    slide_detach(false);
     if(current==HOME){
         shell_discard();
         lv_obj_delete(panel);
@@ -103,9 +116,15 @@ static void slide_done(lv_anim_t *a){
         return;
     }
     lv_obj_t *panel=slide.panel;
-    slide_detach();
+#ifdef SLIDE_CACHE
+    bool composed=raster.moving;
+#endif
+    slide_detach(true);
     if(open)mount_page(slide.page,panel,false);
     else if(!resume_home()){returning=true;watch_show(HOME);}
+#ifdef SLIDE_CACHE
+    raster.landing=composed && current==(open?slide.page:HOME);
+#endif
 }
 static void slide_settle(bool open){
     drag.tracking=false;

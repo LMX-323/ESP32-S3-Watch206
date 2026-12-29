@@ -308,9 +308,17 @@ static void command(bool w,char *line){
     }
 #endif
 #ifdef WATCH206_FRAME_TEST
-    if(!w && IS("FRAMETEST",1)){
-        if(running || listener>=0 || atomic_load(&wrist_active))reply(false,id,"ERR BUSY");
-        else frame_test(id);
+    if(!w && (IS("FRAMETEST",1) || IS("FRAMETEST",2))){
+        if(n==2 && strcmp(v[1],"APPS") && strcmp(v[1],"CONTROL"))reply(false,id,"ERR ARG");
+        else if(running || listener>=0
+#ifdef WATCH206_MCP
+                || atomic_load(&wrist_active)
+#endif
+#ifdef WATCH206_MUSIC
+                || transfer_active()
+#endif
+                )reply(false,id,"ERR BUSY");
+        else frame_test(id,n==2 && !strcmp(v[1],"APPS")?LAUNCHER:CONTROL,n==2);
         return;
     }
 #endif

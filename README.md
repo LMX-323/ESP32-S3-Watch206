@@ -4,7 +4,9 @@
 
 **开发预览（S4.1） / Development preview.** 适配 410 × 502 CO5300 QSPI AMOLED、ESP32-S3、8 MB PSRAM、32 MB Flash。本版本通过云端编译与主机测试，尚未进行 S4.1 真机续航、唤醒和无线稳定性验收。不是微雪官方固件，也不支持其他型号。
 
-当前 main 已整合 WF1 无线传输和 QUICK1 一键测量。firmware 目录下的旧版开发镜像不含这两项更新。完整构建使用下方配置，Windows 也可运行 `./tools/idf-build.ps1 -Music -DmaRows 38`。
+当前源码已整合 WF1 无线传输和 QUICK1 一键测量。旧版 Saver 开发镜像不含这两项更新。完整构建使用下方配置，Windows 也可运行 `./tools/idf-build.ps1 -Music -DmaRows 38`。
+
+**动效真机复测**请用[专用 A/B 测试包和 USB 采集说明](docs/FRAME_TEST.md)。[绘制量与画面对照](docs/MOTION.md)已完成，手表上的 30 / 40 FPS 目标待测。
 
 ## 特性
 

@@ -61,6 +61,37 @@ void deck_entrance(int progress){
         }
     }
 }
+// Keep a stable order for the entire swipe, even for cells outside the
+// display. Partly scrolled rows use the original feathered LVGL renderer.
+int deck_slide_tiles(lv_area_t *viewport,slide_tile *tiles){
+    if(!view.grid || !view.list || view.held>=0 || view.pressed ||
+       view.position%GRID_PITCH || lv_obj_get_y(view.rail)!=-view.position)return 0;
+    lv_obj_get_coords(view.list,viewport);
+    int count=0;
+    for(int i=0;i<view.n;i++){
+        int y=item_y(i)-view.position;
+        if(y<0 || y>=GRID_VIEW)continue;
+        lv_obj_t *obj=view.item[i],*disc=lv_obj_get_child(obj,0);
+        if(count>=SLIDE_TILES || lv_obj_get_style_recolor_opa(obj,0) ||
+           lv_obj_has_flag(obj,LV_OBJ_FLAG_HIDDEN))return 0;
+        slide_tile *t=&tiles[count++];
+        t->obj=obj;
+        lv_obj_get_coords(obj,&t->ink);
+        t->ink.x1+=GRID_INSET;t->ink.x2-=GRID_INSET;
+        if(lv_area_get_width(&t->ink)!=SLIDE_TILE_WIDTH ||
+           lv_area_get_height(&t->ink)!=SLIDE_TILE_HEIGHT)return 0;
+        // The strip compositor walks non-overlapping rows in paint order.
+        if(count>1){
+            const lv_area_t *prev=&tiles[count-2].ink;
+            if((count-1)%3 ? (t->ink.y1!=prev->y1 || t->ink.x1<=prev->x2)
+                           : t->ink.y1<=prev->y2)return 0;
+        }
+        t->pad=lv_obj_get_style_transform_width(disc,0);
+        t->app=(int)(intptr_t)lv_obj_get_user_data(disc);
+        t->tint=lv_color_to_u32(lv_obj_get_style_bg_color(disc,0));
+    }
+    return count;
+}
 // Fade into black on the rounded edges using solid recolored ink, not a
 // per-pixel alpha layer. Only cells crossing the two edges change shape.
 static void edge_depth(int i,bool moved){

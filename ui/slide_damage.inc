@@ -3,8 +3,9 @@
 // Bound ink at both ends of the step. The three levels of an unfolding
 // launcher are clipped by their respective containers. The fixed array
 // is local to a single frame and overflows safely to a full refresh.
+enum { DAMAGE_LIMIT=18 };
 typedef struct {
-    lv_area_t area[18];
+    lv_area_t area[DAMAGE_LIMIT];
     unsigned count;
 } slide_damage;
 

@@ -1,15 +1,16 @@
 param([ValidateRange(1,24)][int]$Jobs=8,[switch]$MCPWatch,[switch]$Voice,
       [switch]$Smooth,[switch]$FrameTest,[string]$ReferenceDir='',[switch]$Wireless,[switch]$Daily,[switch]$iPhone,[switch]$Music,[string]$SdkRoot='',
-      [ValidateSet(40,60,80)][int]$QspiMHz=40,[ValidateSet(20,32,36,38,40,48,60)][int]$DmaRows=40,[switch]$PanelBlank,[switch]$AodLightSleep,[switch]$UnusedRails,[switch]$PanelSleep)
+      [ValidateSet(40,60,80)][int]$QspiMHz=40,[ValidateSet(20,32,36,38,40,48,60)][int]$DmaRows=40,[switch]$PanelBlank,[switch]$AodLightSleep,[switch]$UnusedRails,[switch]$PanelSleep,
+      [switch]$NativeRenderer)
 $ErrorActionPreference='Stop'
 if($Music){$iPhone=$true}
 if($iPhone){$Daily=$true;$Wireless=$true}
 if($Daily){
-    if($FrameTest -or $ReferenceDir){throw 'Daily uses live sources without frame tests'}
+    if($ReferenceDir){throw 'Daily requires the live sources'}
     $Smooth=$true
 }
 if($Wireless){
-    if($FrameTest -or $ReferenceDir){throw 'Wireless requires the live sources and a non-test build'}
+    if($ReferenceDir){throw 'Wireless requires the live sources'}
     $Smooth=$true
 }
 $root=(Resolve-Path "$PSScriptRoot/..").Path
@@ -45,7 +46,8 @@ try{
         if($Daily){$profile+='-daily'}
         if($iPhone){$profile+='-ios'}
         if($Music){$profile+='-music'}
-        if($FrameTest -and !$Smooth){$profile+='-test'}
+        if($FrameTest){$profile+='-test'}
+        if($NativeRenderer){$profile+='-native'}
         $build="$local/build-s3-$profile"
         $config="$local/$profile-sdkconfig"
         if($Music){
@@ -83,7 +85,8 @@ try{
         if(!(Test-Path "$local/mcp-sdkconfig")){Copy-Item sdkconfig "$local/mcp-sdkconfig"}
         $extra=@('-D','WATCH206_MCP=ON','-D',"SDKCONFIG=$local/mcp-sdkconfig")
     }
-    & "$SdkRoot/pyidf/Scripts/python.exe" "$env:IDF_PATH/tools/idf.py" -B $build -D IDF_TARGET=esp32s3 -D "WATCH206_IOS=$([int]$iPhone.IsPresent)" -D "WATCH206_DAILY=$([int]$Daily.IsPresent)" -D "WATCH206_MQTT=1" -D "WATCH206_MUSIC=$([int]$Music.IsPresent)" -D "WATCH206_QSPI_HZ=$($QspiMHz*1000000)" -D "WATCH206_DMA_ROWS=$DmaRows" -D "WATCH206_PANEL_BLANK=$([int]$PanelBlank.IsPresent)" -D "WATCH206_AOD_LIGHT_SLEEP=$([int]$AodLightSleep.IsPresent)" -D "WATCH206_UNUSED_RAILS=$([int]$UnusedRails.IsPresent)" -D "WATCH206_PANEL_SLEEP=$([int]$PanelSleep.IsPresent)" @extra reconfigure
+    & "$SdkRoot/pyidf/Scripts/python.exe" "$env:IDF_PATH/tools/idf.py" -B $build -D IDF_TARGET=esp32s3 -D "WATCH206_IOS=$([int]$iPhone.IsPresent)" -D "WATCH206_DAILY=$([int]$Daily.IsPresent)" -D "WATCH206_MQTT=$([int]$iPhone.IsPresent)" -D "WATCH206_MUSIC=$([int]$Music.IsPresent)" -D "WATCH206_QSPI_HZ=$($QspiMHz*1000000)" -D "WATCH206_DMA_ROWS=$DmaRows" -D "WATCH206_PANEL_BLANK=$([int]$PanelBlank.IsPresent)" -D "WATCH206_AOD_LIGHT_SLEEP=$([int]$AodLightSleep.IsPresent)" -D "WATCH206_UNUSED_RAILS=$([int]$UnusedRails.IsPresent)" -D "WATCH206_PANEL_SLEEP=$([int]$PanelSleep.IsPresent)" `
+        -D "WATCH206_COMPOSITOR=$([int](!$NativeRenderer))" @extra reconfigure
     if($LASTEXITCODE){throw "idf.py build returned $LASTEXITCODE"}
     & "$SdkRoot/ninja.exe" -C $build -j $Jobs
     if($LASTEXITCODE){throw "Ninja returned $LASTEXITCODE"}

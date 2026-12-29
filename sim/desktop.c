@@ -309,6 +309,7 @@ static int save_preview(void){
 #include "launcher_test.inc"
 #include "motion_test.inc"
 #include "kinetics_test.inc"
+#include "motion_oracle.inc"
 #include "showcase.inc"
 #if defined(WATCH206_MUSIC) && defined(WATCH206_WIRELESS) && defined(WATCH206_MQTT)
 #include "refresh_test.inc"
@@ -513,8 +514,15 @@ static int tests(void){
 #include "music_test.inc"
 #include "sheet_test.inc"
 #endif
+#ifdef WATCH206_SIM_STATS
+#include "slide_work.inc"
+#endif
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR args,int show){
     (void)prev;
+#ifdef WATCH206_SIM_STATS
+    if(!strcmp(args,"--test-slide-work"))return slide_work();
+#endif
+    if(!strncmp(args,"--test-motion-oracle",20))return motion_oracle(args);
     if(strstr(args,"--test")){
         testing=true;
         if(!strcmp(args,"--test-restart-start"))fake_wall=1735689598000ULL;
