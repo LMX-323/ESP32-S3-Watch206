@@ -231,6 +231,10 @@ static void command(bool w,char *line){
     }
     if(!n)return;
 #define IS(op,len) (n==(len) && !strcmp(v[0],op))
+#ifdef WATCH206_MUSIC
+    if(transfer_active() && (!strcmp(v[0],"PAIR") || !strcmp(v[0],"WRIST") || !strcmp(v[0],"WIFISCAN") ||
+       !strcmp(v[0],"ENABLE") || !strcmp(v[0],"LAN"))){reply(w,id,"ERR BUSY");return;}
+#endif
     if(w && !authenticated){
         if(!IS("AUTH",2)||!hex_key(v[1],32)||memcmp(v[1],secret,32)){disconnect_peer();return;}
         authenticated=true;
@@ -349,7 +353,7 @@ static void command(bool w,char *line){
     if(IS("HELLO",1)){
 #ifdef WATCH206_IOS
 #ifdef WATCH206_MQTT
-        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1,MQ1,TF4","9.2.2-B16-MCP2");
+        reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1,MQ1,TF4,WF1","9.2.2-B16-MCP2");
 #else
         reply(w,id,"OK W206/1 %s IMU,TOUCH,STEPS,WRIST,WIFI,BLE,ANCS,AUTO_LS,AP,RING,TUNE,LAB2,LAN1",esp_app_get_description()->version);
 #endif
@@ -374,7 +378,11 @@ static void command(bool w,char *line){
         return;
     }
     if(!w && (IS("NETSCAN",1) || (IS("NETSCAN",2) && !strcmp(v[1],"JOIN")))){
-        if(standalone || wifi_init || atomic_load(&wrist_active)){reply(false,id,"ERR BUSY");return;}
+        if(standalone || wifi_init || atomic_load(&wrist_active)
+#ifdef WATCH206_MUSIC
+           || transfer_active()
+#endif
+        ){reply(false,id,"ERR BUSY");return;}
         wireless_stop(NET_OFF);
         auto_join=n==2; // Explicit USB request to use the already saved network.
         if(!wireless_search())wireless_stop(NET_ERROR);

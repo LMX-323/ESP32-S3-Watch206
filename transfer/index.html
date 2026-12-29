@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Watch206 · 无线传输</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1012;--card:#161e22;--edge:#29363a;--mint:#72ebcd;--gray:#a9bec1;--blue:#92cdff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f2f6f7;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1020px;margin:auto;padding:24px 22px 120px}header,.row,.tools,nav,.brand,.spread{display:flex;align-items:center;gap:10px}.spread,header{justify-content:space-between}header{margin-bottom:36px}.brand{font-size:18px;font-weight:650;letter-spacing:.4px}svg{color:var(--mint)}small,p,.detail{color:var(--gray);font-size:14px}h1,h2,p{margin:0 0 14px}h1{font-size:28px;letter-spacing:.5px}h2{font-size:21px}button,input,.press{font:inherit;font-weight:550;color:inherit;background:#263338;border:1px solid transparent;border-radius:12px;padding:10px 16px;min-height:44px}button,.press{cursor:pointer;touch-action:manipulation}button:hover,.press:hover{filter:brightness(1.16)}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus{outline:2px solid var(--blue)}input{font-size:16px;min-width:0;background:#0e1517;border-color:var(--edge);width:100%}.primary{color:#062b25;background:var(--mint)}.danger{color:#ffa790}.link,.plain{background:transparent;color:var(--blue);padding:6px 8px}.plain{color:inherit;text-align:left}.card,dialog{background:var(--card);border:1px solid var(--edge);border-radius:22px;padding:22px}.login{max-width:420px;margin:10vh auto 0;padding:32px}.login input{font:26px monospace;letter-spacing:5px;text-align:center;padding:16px}.login button{margin:16px 0;width:100%}.login small{display:block;text-align:center}nav{border-bottom:1px solid var(--edge);margin-bottom:24px;gap:24px}nav button{font-size:19px;color:var(--gray);border-radius:0;background:none;padding:12px 4px;border-bottom:3px solid transparent}nav .on{color:var(--mint);border-bottom-color:currentColor}#space{text-align:right}.tools{flex-wrap:wrap;margin-bottom:14px}#path{font-size:18px;flex:1}.rows{padding:4px 16px}.row{min-height:64px;border-bottom:1px solid var(--edge);padding:6px 0;gap:6px}.row:last-child{border-bottom:0}.grow{flex:1;min-width:0;overflow-wrap:anywhere}.row .grow{line-height:1.5}.tag{color:var(--mint);font:600 12px monospace;letter-spacing:.3px;min-width:34px}.file{color:var(--blue)}.empty{padding:32px 0;text-align:center;color:var(--gray)}dialog{width:min(400px,92vw);overflow-wrap:anywhere}dialog::backdrop{background:#000a}dialog button{width:100%;margin-top:8px}#drop{border:1px dashed #395358;border-radius:18px;margin:16px 0;padding:22px;text-align:center;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}#drop.over{background:#173631;border-color:var(--mint)}.columns{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:16px}.columns .card{min-width:0;padding:14px}.columns .row button{padding:7px 10px}.columns .rows{max-height:56vh;overflow:auto;padding:0}.columns h2{font-size:17px;margin:2px 0 12px}#notice{color:#ffbb98;overflow-wrap:anywhere}#notice:not(:empty){padding:14px;background:#322a25;border-radius:12px;margin:12px 0}#meter{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:min(640px,94%);background:#1d2e32;box-shadow:0 10px 44px #0008;padding:16px 20px}progress{accent-color:var(--mint);width:100%;height:9px}#job{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{font-size:13px;color:var(--gray)}[hidden]{display:none!important}#crumb{flex-wrap:wrap;gap:2px;margin:16px 0}#crumb button{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:680px){main{padding:18px 14px 150px}.login{padding:22px}header{margin-bottom:18px}.brand{font-size:16px}#space{font-size:12px}.columns{grid-template-columns:minmax(0,1fr)}.rows{padding:2px 11px}.row{gap:3px}.row small{font-size:12px}.columns .row button{padding:7px 8px}#drop{padding:13px 8px;gap:7px}button,.press{padding:9px 11px}.tag{min-width:28px;font-size:11px}.columns .row .tag{min-width:18px}.card{border-radius:16px}.row button.plain{padding:5px 3px}.columns .row .grow{font-size:14px}#drop small{width:100%}}
+</style>
+<main>
+<header><div class="brand"><svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h10M9 32h10"/><rect x="2" y="5" width="24" height="24" rx="7"/><path d="M10 22V12l-3 3m3-3 3 3m5-3v10l-3-3m3 3 3-3"/></svg>Watch206</div><small id="space">无线传输</small></header>
+<form class="card login" id="login"><h1>连接手表</h1><p>输入「无线传输」页面的 8 位配对码</p><input id="pin" aria-label="网页配对码" autofocus required autocomplete="off" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="00000000"><button class="primary">连接</button><small>请在可信网络使用，或直连手表热点</small></form>
+<div id="notice" role="status"></div>
+<section id="app" hidden><nav><button id="files" class="on">文件</button><button id="books">歌单</button><span class="grow"></span><button class="link" id="reload">刷新</button></nav>
+<div id="body"></div><p class="sub" style="margin-top:24px">文件直接传到手表。完成后请在手表上结束传输。</p></section>
+<section id="meter" class="card" hidden><div class="spread"><div id="job" class="grow"></div><button id="pause">暂停</button><button class="danger" id="cancel" hidden>取消</button></div><progress id="bar" max="1" value="0"></progress><div id="rate" class="detail"></div></section>
+<dialog id="menu"></dialog><input type="file" multiple hidden id="pick"><input type="file" multiple webkitdirectory hidden id="folder">
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), enc=new TextEncoder(), max=2147483647, chunk=524288
+let key='',cwd='/',tab='files',dirty=false,busy=false,paused=false,queue=[],resume=false
+function el(tag,cls='',txt=''){let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e}
+function hint(t=''){$('notice').textContent=t;if(t)$('notice').scrollIntoView({block:'nearest'})}
+function run(f){return async e=>{try{hint();await f(e)}catch(x){hint(x.message==='Failed to fetch'?'连接中断，请检查手表。重新选择相同文件可续传。':x.message)}}}
+function btn(t,fn,cls=''){let b=el('button',cls,t);b.type='button';b.onclick=run(fn);return b}
+const base=p=>p.split('/').pop(),join=(p,n)=>(p==='/'?'':p)+'/'+n
+const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1000?Math.ceil(n/1000)+' KB':n+' B'
+function valid(p){
+ if(!p.startsWith('/')||p.slice(1).split('/').some(n=>!n||/^[. ]|[. ]$|[\\:*?"<>|~\x00-\x1f\x7f]|^System Volume Information/i.test(n))||enc.encode(p).length>248)throw Error('名称或路径不支持 · '+p)
+ return p
+}
+function nameOf(s){if(!s||s.includes('/'))throw Error('请输入有效名称');valid('/'+s);return s}
+async function api(op,path='/',headers={},body){
+ let r=await fetch('/api',{method:'POST',headers:{'X-Op':op,'X-Key':key,'X-Path':encodeURIComponent(path),...headers},body,cache:'no-store'})
+ if(!r.ok){
+  if(r.status===403){key='';$('app').hidden=true;$('login').hidden=false;$('pin').focus()}
+  throw Error(({400:'路径或文件大小不支持',403:'配对码错误或会话已结束，请重新连接',404:'文件不存在，请刷新',408:'传输超时，请重试',409:'同名文件、目录非空或进度冲突',422:'校验未通过，请从头上传',429:'尝试次数过多，30 秒后再试',507:'写入失败，请检查剩余容量'})[r.status]||'读写失败，请检查 TF 卡')
+ }
+ return r
+}
+async function text(...a){return (await api(...a)).text()}
+async function list(dir){
+ let raw=await text('list',dir)
+ return raw.split('\n').filter(Boolean).map(s=>{let i=s.indexOf(':'),name=s.slice(i+1);return {name,dir:s[0]==='D',size:Number(s.slice(1,i)),path:join(dir,name)}}).sort((a,b)=>b.dir-a.dir||a.name.localeCompare(b.name,'zh-CN',{numeric:true}))
+}
+async function space(){let [all,free]=(await text('space')).split(' ').map(Number);$('space').textContent='可用 '+fmt(free)+' / '+fmt(all)}
+function leave(){if(busy)throw Error('请等待传输完成或先暂停');if(dirty&&!confirm('离开并放弃未保存的修改？'))return false;dirty=false;return true}
+async function openTab(which){
+ if(!leave())return
+ tab=which
+ for(let x of ['files','books'])$(x).classList.toggle('on',x===tab)
+ await space()
+ if(tab==='files')await browse(cwd);else await books()
+}
+$('login').onsubmit=run(async e=>{e.preventDefault();key=$('pin').value;key=await text('login');$('pin').value='';$('login').hidden=true;$('app').hidden=false;await openTab(tab)})
+for(let id of ['files','books'])$(id).onclick=run(()=>openTab(id))
+$('reload').onclick=run(()=>openTab(tab))
+function actions(x){
+ let d=$('menu');d.replaceChildren(el('h2','',x.name))
+ function add(t,f,cls){d.append(btn(t,async()=>{d.close();await f()},cls))}
+ if(!x.dir)add('下载',async()=>{let a=el('a');a.href='/download?'+await text('ticket',x.path);a.download=base(x.path);document.body.append(a);a.click();a.remove()})
+ add('重命名',async()=>{let n=prompt('新名称',x.name);if(!n||n===x.name)return
+ if(tab==='books'&&!/\.m3u8$/i.test(n))n+='.m3u8'
+ if(tab==='books'&&enc.encode(n).length>100)throw Error('歌单名称过长')
+ let next=join(x.path.slice(0,x.path.lastIndexOf('/'))||'/',nameOf(n))
+ await api('move',x.path,{'X-To':encodeURIComponent(valid(next))});await openTab(tab)})
+ add('删除',async()=>{if(confirm('永久删除「'+x.name+'」？'+(x.dir?'仅可删除空目录。':'此操作无法撤销。'))){await api('delete',x.path);await openTab(tab)}},'danger')
+ add('取消',()=>{},'link');d.showModal()
+}
+function row(x,click){
+ let r=el('div','row'),b=btn('···',()=>actions(x),'link')
+ b.setAttribute('aria-label',x.name+' 的操作')
+ r.append(el('span','tag'+(x.dir?'':' file'),x.dir?'DIR':x.name.includes('.')?x.name.split('.').pop().slice(0,4).toUpperCase():'FILE'),btn(x.name,click,'grow plain'),el('small','',x.dir?'':fmt(x.size)),b);return r
+}
+async function browse(dir){
+ let data=await list(dir);cwd=dir
+ let crumb=el('div','tools');crumb.id='crumb';crumb.append(btn('TF 卡',()=>browse('/'),'link'))
+ let parent=''
+ for(let part of dir.split('/').filter(Boolean)){parent+='/'+part;let p=parent;crumb.append(el('small','','/'),btn(part,()=>browse(p),'link'))}
+ let drop=el('div');drop.id='drop'
+ drop.append(btn('上传文件',()=>$('pick').click(),'primary'),btn('上传文件夹',()=>$('folder').click()),btn('新建目录',async()=>{let n=prompt('目录名');if(n){await api('mkdir',valid(join(dir,nameOf(n))));await browse(dir)}}),el('small','','也可拖放文件到这里'))
+ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
+ drop.ondragleave=()=>drop.classList.remove('over')
+ drop.ondrop=run(async e=>{e.preventDefault();drop.classList.remove('over');await start([...e.dataTransfer.files])})
+ let rows=el('div','rows card')
+ if(!data.length)rows.append(el('div','empty','此目录为空'))
+ for(let x of data)rows.append(row(x,()=>x.dir?browse(x.path):actions(x)))
+ $('body').replaceChildren(crumb,drop,rows)
+}
+const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);return i})
+function crc(c,u){for(let i=0;i<u.length;i++)c=table[(c^u[i])&255]^(c>>>8);return c}
+async function put(path,file,editing=false){
+ valid(path)
+ let total=file.size
+ if(total>max||enc.encode(path).length>239)throw Error('文件超过 2 GiB 限制或路径过长')
+ let [kind,at]=(await text('stat',path)).split(' ').map(Number)
+ if(kind===2)throw Error('已存在同名目录')
+ if(kind===1&&!editing&&!confirm('覆盖「'+base(path)+'」？取消将跳过该文件。'))return false
+ if(at && (at>total || editing || !confirm('已传 '+fmt(at)+'，继续上传「'+base(path)+'」？取消将从头上传。'))){await api('discard',path);at=0}
+ let start=performance.now(),initial=at,c=-1
+ let hdr=()=>({'X-At':at,'X-Size':total,'X-CRC':(~c)>>>0,'X-Replace':kind===1?'1':'0'})
+ for(let pos=0;pos<total;){
+  if(paused&&!editing)throw Error('已暂停，可继续传输')
+  let end=Math.min(total,pos+chunk,pos<at?at:total),bytes=new Uint8Array(await file.slice(pos,end).arrayBuffer())
+  c=crc(c,bytes)
+  if(pos>=at){await api('put',path,hdr(),bytes);at=end}
+  pos=end
+  if(!editing){
+   let v=(at-initial)*1000/Math.max(1,performance.now()-start)
+   $('bar').value=total?at/total:0
+   $('rate').textContent=at===total?'正在回读校验…':fmt(at)+' / '+fmt(total)+(v?' · '+fmt(v)+'/s · 约 '+Math.ceil((total-at)/v)+' 秒':' · 检查续传位置')
+  }
+ }
+ await api('finish',path,hdr());return true
+}
+async function ensure(dir){
+ let [kind]=(await text('stat',dir)).split(' ')
+ if(kind==='0')await api('mkdir',dir);else if(kind!=='2')throw Error('已有同名文件 · '+dir)
+}
+async function start(files){
+ if(!files.length||busy)return
+ if(queue.length&&!confirm('替换暂停中的上传队列？未完成的文件可稍后续传。'))return
+ queue=files.map(file=>({file,path:valid(join(cwd,file.webkitRelativePath||file.name))}))
+ await pump()
+}
+async function pump(){
+ let dirs=new Set(),ok=0,skip=0;busy=true;paused=false;resume=false
+ $('body').inert=true;$('meter').hidden=false;$('cancel').hidden=true;$('pause').textContent='暂停'
+ try{
+  while(queue.length){
+   let {file,path}=queue[0];$('job').textContent=base(path)+' · 剩余 '+queue.length+' 项'
+   $('bar').value=0;$('rate').textContent='准备上传'
+   let parts=path.split('/').slice(1,-1),d=''
+   for(let p of parts){d+='/'+p;if(!dirs.has(d)){await ensure(d);dirs.add(d)}}
+   if(await put(path,file))ok++;else skip++
+   queue.shift()
+   if(paused&&queue.length)throw Error('已暂停')
+  }
+  $('meter').hidden=true;await space();await browse(cwd);hint('上传完成 '+ok+' 项'+(skip?'，跳过 '+skip+' 项':''))
+ }finally{
+  busy=false;$('body').inert=false
+  if(queue.length){resume=true;$('cancel').hidden=false;$('pause').textContent='继续';$('rate').textContent='已停止 · 已写入的分片保留在 TF 卡'}
+ }
+}
+$('pause').onclick=run(async()=>{
+ if(resume){if(!key||dirty)throw Error('请先连接并保存正在编辑的歌单');await pump()}else paused=true
+})
+$('cancel').onclick=run(async()=>{
+ if(busy||!queue.length||!confirm('取消队列并清除当前未完成的分片？已完成的文件会保留。'))return
+ await api('discard',queue[0].path)
+ queue=[];resume=false;$('meter').hidden=true;await space()
+})
+for(let i of ['pick','folder'])$(i).onchange=run(async e=>{let fs=[...e.target.files];e.target.value='';await start(fs)})
+window.onbeforeunload=e=>{if(busy||dirty){e.preventDefault();e.returnValue=''}}
+
+async function books(){
+ await ensure('/Playlists')
+ let cards=(await list('/Playlists')).filter(x=>!x.dir&&/\.m3u8$/i.test(x.name))
+ let top=el('div','spread'),rows=el('div','rows card')
+ top.style.marginBottom='16px'
+ top.append(el('h2','','我的歌单 · '+cards.length),btn('新建歌单',()=>{if(cards.length>=32)throw Error('手表最多识别 32 个歌单');return edit(null)},'primary'))
+ if(!cards.length)rows.append(el('div','empty','选择音乐，新建第一个歌单'))
+ for(let x of cards)rows.append(row({...x,name:x.name.slice(0,-5)},()=>edit(x)))
+ $('body').replaceChildren(top,rows)
+}
+async function library(){
+ let all=[],seen=0
+ async function walk(dir,d){
+  for(let item of await list(dir)){
+   if(++seen>4096||all.length>=128)return
+   if(item.dir){if(d<3)await walk(item.path,d+1)}
+   else if(/\.(mp3|wav)$/i.test(item.path))all.push(item.path)
+  }
+ }
+ await walk('/',0);return all
+}
+async function edit(x){
+ let tracks=[],original=x?x.path:''
+ if(x){
+  if(x.size>65536)throw Error('此歌单过大，请下载编辑')
+  let raw=new TextDecoder('utf-8',{fatal:true}).decode(await (await api('get',x.path)).arrayBuffer())
+  for(let l of raw.split(/\r?\n/)){
+   if(!l||l.startsWith('#'))continue
+   let p=l.replace(/\\/g,'/').replace(/^(\.\/)*/,'').replace(/^(?:\.\.\/|\/)/,'')
+   tracks.push(valid('/'+p))
+  }
+  if(tracks.length>128)throw Error('超过手表歌单上限，请下载编辑')
+ }
+ let songs=await library(),exists=new Set(songs.map(s=>s.toLowerCase()))
+ let name=el('input');name.placeholder='歌单名称';name.setAttribute('aria-label','歌单名称');name.value=x?x.name.slice(0,-5):''
+ name.oninput=()=>dirty=true
+ let top=el('div','tools'),cols=el('div','columns'),left=el('section','card'),right=el('section','card')
+ let chosen=el('div','rows'),pool=el('div','rows'),title=el('h2'),query=el('input')
+ let drag=-1
+ function move(i,j){
+  if(i<0||j<0||j>=tracks.length||i===j)return
+  tracks.splice(j,0,tracks.splice(i,1)[0]);dirty=true;render()
+ }
+ function render(){
+  let y=chosen.scrollTop;chosen.replaceChildren();title.textContent='播放顺序 · '+tracks.length+' / 128'
+  if(!tracks.length)chosen.append(el('div','empty','点选曲目添加到歌单'))
+  tracks.forEach((path,i)=>{
+   let r=el('div','row');r.draggable=true
+   r.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))}
+   r.ondragend=()=>drag=-1
+   r.ondragover=e=>e.preventDefault()
+   r.ondrop=e=>{e.preventDefault();move(drag,i);drag=-1}
+   let t=el('span','grow',base(path));t.title=path
+   if(!exists.has(path.toLowerCase()))t.append(el('div','danger','未扫描到，保留路径'))
+   let up=btn('↑',()=>move(i,i-1)),down=btn('↓',()=>move(i,i+1)),del=btn('×',()=>{dirty=true;tracks.splice(i,1);render()},'danger')
+   up.disabled=!i;down.disabled=i===tracks.length-1
+   up.title='上移';down.title='下移';del.title='移出歌单'
+   r.append(el('span','tag',i+1),t,up,down,del);chosen.append(r)
+  })
+  chosen.scrollTop=y
+ }
+ query.placeholder='搜索卡上的音乐';query.setAttribute('aria-label',query.placeholder)
+ query.oninput=()=>{
+  pool.replaceChildren()
+  for(let path of songs.filter(p=>p.toLowerCase().includes(query.value.toLowerCase()))){
+   let r=el('div','row'),b=btn(base(path),()=>{if(tracks.length>=128)throw Error('最多 128 首');tracks.push(path);dirty=true;render();chosen.scrollTop=chosen.scrollHeight},'grow plain')
+   b.append(el('div','sub',path.slice(0,path.lastIndexOf('/'))||'/'))
+   r.append(el('span','tag','＋'),b);pool.append(r)
+  }
+  if(!pool.childElementCount)pool.append(el('div','empty','没有匹配的 MP3 或 WAV'))
+ }
+ let save=btn('保存',async()=>{
+  let n=nameOf(name.value.trim())
+  if(enc.encode(n).length>95)throw Error('歌单名过长，最多 95 个 UTF-8 字节')
+  let dest='/Playlists/'+n+'.m3u8'
+  if(original&&original.toLowerCase()===dest.toLowerCase())dest=original
+  if(dest!==original && !(await text('stat',dest)).startsWith('0 '))throw Error('已有同名歌单')
+  busy=true;$('body').inert=true
+  try{
+   let content='#EXTM3U\n'+tracks.map(p=>'..'+p+'\n').join('')
+   await put(dest,new Blob([content]),dest===original)
+   if(original && original!==dest)await api('delete',original)
+   dirty=false
+  }finally{busy=false;$('body').inert=false}
+  await openTab('books');hint('已保存 · '+n)
+ },'primary')
+ name.className='grow'
+ top.append(btn('返回',()=>openTab('books'),'link'),name,save)
+ left.append(title,chosen);right.append(el('h2','','曲库 · '+songs.length),query,pool)
+ cols.append(left,right);$('body').replaceChildren(top,cols,el('p','sub','支持拖动或用箭头排序。保存为 UTF-8 M3U8，重写时仅保留歌曲路径。'))
+ render();query.oninput()
+}
+</script></html>

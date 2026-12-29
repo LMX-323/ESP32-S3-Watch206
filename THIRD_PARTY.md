@@ -5,6 +5,7 @@ Original Watch206 changes: Apache-2.0. Existing third-party materials retain the
 - [Waveshare board resources / BSP](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.06) — Apache-2.0; dependency versions in idf/dependencies.lock. See licenses/Waveshare-BSP.txt.
 - [ESP-IDF](https://github.com/espressif/esp-idf), ESP-MQTT — Apache-2.0 and component-specific licenses; licenses/ESP-IDF.txt and ESP-MQTT-Apache-2.0.txt.
 - [LVGL](https://github.com/lvgl/lvgl) — MIT; licenses/LVGL.txt. TJpgDec and stb_image carry separate notices.
+- QR generation via LVGL uses Project Nayuki’s QR Code generator (MIT). See [license](licenses/QR-Nayuki.txt).
 - MCPWatch upstream code in mcpwatch/upstream/ and motion module: MIT; preserve the adjacent license files and motion/LICENSE-MCPWatch. The protocol and audio integration have been adapted locally.
 - [Xiaozhi ESP32](https://github.com/78/xiaozhi-esp32) — MIT; reference for MQTT implementation, licenses/Xiaozhi-MIT.txt.
 - Apache NimBLE and cJSON — retain supplied licenses and notices under licenses/.
